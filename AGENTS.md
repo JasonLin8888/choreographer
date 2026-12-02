@@ -5,3 +5,4 @@ Jason's TDM 155AI final project: a web app for a choreographer's whole process. 
 - Counts are the backbone: anything placed in time (notes, formations, comments) should attach to a position in an original song (Source id + song time) so it survives edits to the cut. Use `src/lib/counts.ts`.
 - Priority stages: music cut, notes, blocking. Ask before large design decisions; Jason wants ideas worked out in conversation first.
 - Check with `pnpm build` (typecheck + build). Try changes in the browser; `__choreo.addTestSong()` makes test music.
+- **Saving steps:** each finished step gets an annotated git tag (`step-NN-short-name`) and a page in the portfolio at `portfolio-site/content/final/choreographer/process/progress/step-NN-….md`, with screenshots in `_images/`. The page has "What was built" (Claude may write it) and "What went well" / "What I didn't like" (Jason's own words; leave as "Coming soon.").
