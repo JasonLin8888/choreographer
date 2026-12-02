@@ -1,0 +1,41 @@
+# Choreographer
+
+Software for a choreographer's whole process, from the music cut to the final recording. My final project for TDM 155AI (Fall 2026). *Choreographer* is a working title.
+
+## Run it
+
+```sh
+pnpm install
+pnpm dev
+```
+
+Then open the address it prints. Everything is saved in your browser (IndexedDB): no account, no server.
+
+## What works so far
+
+1. **Home:** start a new dance or reopen one at the stage you left it.
+2. **Music:** upload songs (drag and drop or the Upload button), up to 99:59 in all. Each song's tempo and first beat are detected.
+3. **Music cut:**
+   - Drag songs from the top onto tracks. A grey shadow shows where they'll land, and they stick back to back.
+   - Every clip shows its song's counts: a long gold line on each count 1, short lines on the other counts. The ruler shows the counts of the whole cut.
+   - Trim the ends of a clip and they snap to a count 1 (or to any beat, or off). A dot on each end turns green when that end is on a count 1.
+   - Per clip: volume, normalize, muffle, fade in/out measured in counts, split (S), delete (⌫).
+   - Per song: tempo (detected, typed, ×2/÷2, or tapped) and where count 1 is ("Count 1 is here" while playing, nudged by 10 ms).
+   - Master EQ with presets (bass boost, vocal boost, hip hop, Chinese traditional, jazz, small speaker) and master volume.
+   - Export the cut as a WAV. Undo/redo with ⌘Z / ⇧⌘Z; space plays and pauses.
+
+The other stages (notes, record, blocking, rehearsal, final edit) are next.
+
+## Code map
+
+| Path | What |
+| --- | --- |
+| `src/lib/types.ts` | The project data model |
+| `src/lib/counts.ts` | Beat grids and counts: song time ↔ timeline time ↔ counts |
+| `src/lib/audio/engine.ts` | Playback and export (Web Audio), and the WAV encoder |
+| `src/lib/audio/analysis.ts` | Waveforms, loudness, tempo detection |
+| `src/lib/audio/eq.ts` | EQ bands and presets |
+| `src/lib/store.ts` | The open project, undo/redo, autosave |
+| `src/lib/storage.ts` | Saving projects and audio in the browser |
+| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/` |
+| `src/dev.ts` | Dev only: `__choreo.addTestSong(bpm, seconds, name)` in the console makes a click-track song |

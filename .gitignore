@@ -1,0 +1,42 @@
+# --- macOS ---
+.DS_Store
+._*
+
+# --- local-only folders: recordings land in _media/dictation/; scratch and raw intake ---
+_media/*
+!_media/.gitkeep
+_raw/
+_temp/
+# what the utils/ scripts generate
+output/
+
+# --- secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Node / JS ---
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+build/
+.turbo/
+.cache/
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+.vercel
+
+# --- editors / tools ---
+.vscode/
+.idea/
+*.swp
+.claude/settings.local.json
+
+# --- logs ---
+*.log
+
+# --- local preview ---
+.claude/launch.json

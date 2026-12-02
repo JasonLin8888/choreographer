@@ -1,0 +1,29 @@
+// Small line icons (24px grid, 1.8px strokes), drawn inline so there's nothing to load.
+const paths: Record<string, string> = {
+  plus: "M12 5v14M5 12h14",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  cloud: "M7 18a5 5 0 0 1-.9-9.9A6 6 0 0 1 17.7 9 4.5 4.5 0 0 1 17 18M12 12v8M9 15l3-3 3 3",
+  play: "M8 5v14l11-7z",
+  pause: "M8 5v14M16 5v14",
+  back5: "M11 7 6 12l5 5M18 7l-5 5 5 5",
+  fwd5: "M13 7l5 5-5 5M6 7l5 5-5 5",
+  undo: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+  redo: "m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3",
+  home: "M4 11 12 4l8 7M6 10v10h12V10",
+  scissors: "M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.1 7.9 20 20M8.1 16.1 20 4",
+  music: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+  link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  download: "M12 4v12M7 11l5 5 5-5M5 20h14",
+  magnet: "M6 4v7a6 6 0 0 0 12 0V4M6 8h4M14 8h4",
+  arrow: "M5 12h14M13 6l6 6-6 6",
+  x: "M6 6l12 12M18 6 6 18",
+};
+
+export function Icon({ name, size = 18 }: { name: keyof typeof paths | string; size?: number }) {
+  const filled = name === "play";
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={filled ? 0 : 1.8} strokeLinecap="round" strokeLinejoin="round">
+      <path d={paths[name] ?? ""} />
+    </svg>
+  );
+}
