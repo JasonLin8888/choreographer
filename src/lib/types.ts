@@ -27,6 +27,36 @@ export interface Source {
   bpmSource: "detected" | "manual";
   rmsDb: number; // loudness, for normalizing
   peakDb: number;
+  lyrics?: Lyrics | null; // null: looked for and none found (or removed)
+}
+
+// A line of lyrics. time is in the song's own seconds; -1 until an unsynced line is timed.
+export interface LyricLine {
+  time: number;
+  text: string;
+}
+
+export interface Lyrics {
+  lines: LyricLine[];
+  synced: boolean;
+  origin: "lrclib" | "pasted";
+  instrumental?: boolean;
+  title?: string;
+  artist?: string;
+  offset: number; // seconds added to every line, to line LRCLIB's timing up with this file
+}
+
+// A note for building the choreography, pinned to a count or a lyric. Like everything placed in time, it points at a
+// moment in an original song, so it stays put when the cut changes.
+export interface Note {
+  id: string;
+  sourceId: string;
+  songTime: number;
+  on: "count" | "lyric";
+  text: string;
+  author: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 // A piece of a song placed on the timeline.
@@ -61,6 +91,7 @@ export interface Project {
   trackCount: number;
   eq: EqSettings;
   masterGainDb: number;
+  notes: Note[];
 }
 
 // The most audio a project can hold, so times always fit in m:ss (99:59).

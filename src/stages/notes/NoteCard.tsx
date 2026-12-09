@@ -1,0 +1,113 @@
+import { useEffect, useRef, useState } from "react";
+import { authorHue, initials } from "../../lib/author";
+import type { Note } from "../../lib/types";
+import { relativeDate } from "../../lib/util";
+import { Icon } from "../../components/Icon";
+
+// A note in the margin, like a comment in Google Docs: who wrote it, where it's pinned, and the note itself.
+
+export function Avatar({ name }: { name: string }) {
+  return <span className="avatar" style={{ "--hue": authorHue(name) } as React.CSSProperties} title={name}>{initials(name)}</span>;
+}
+
+export function NoteEditor({ initial = "", placeholder, onSave, onCancel }: { initial?: string; placeholder: string; onSave: (text: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState(initial);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const done = useRef(false);
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, []);
+  // Grow with the text.
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
+
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    if (save && text.trim()) onSave(text.trim());
+    else onCancel();
+  };
+
+  return (
+    <div className="note-editor">
+      <textarea
+        ref={area}
+        rows={2}
+        value={text}
+        placeholder={placeholder}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            finish(true);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            finish(false);
+          }
+          e.stopPropagation();
+        }}
+        onBlur={() => finish(true)}
+      />
+      <div className="note-editor-actions">
+        <span className="muted small">Enter to save · Shift+Enter for a new line</span>
+        <button className="btn btn-sm btn-ghost" onMouseDown={(e) => e.preventDefault()} onClick={() => finish(false)}>Cancel</button>
+        <button className="btn btn-sm btn-primary" onMouseDown={(e) => e.preventDefault()} onClick={() => finish(true)} disabled={!text.trim()}>Save</button>
+      </div>
+    </div>
+  );
+}
+
+interface CardProps {
+  note: Note;
+  anchor: string;
+  repeat: boolean;
+  active: boolean;
+  editing: boolean;
+  onSeek: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onSave: (text: string) => void;
+  onCancel: () => void;
+}
+
+export function NoteCard({ note, anchor, repeat, active, editing, onSeek, onEdit, onDelete, onSave, onCancel }: CardProps) {
+  return (
+    <article className={`note-card note-${note.on}${active ? " is-now" : ""}${repeat ? " is-repeat" : ""}`} onClick={() => !editing && onSeek()}>
+      <header className="note-head">
+        <Avatar name={note.author} />
+        <div className="note-who">
+          <strong>{note.author}</strong>
+          <span className="muted small">{relativeDate(note.updatedAt)}</span>
+        </div>
+        {!editing && (
+          <div className="note-actions">
+            <button className="icon-btn" title="Edit" aria-label="Edit note" onClick={(e) => { e.stopPropagation(); onEdit(); }}><Icon name="pencil" size={15} /></button>
+            <button className="icon-btn" title="Delete" aria-label="Delete note" onClick={(e) => { e.stopPropagation(); onDelete(); }}><Icon name="trash" size={15} /></button>
+          </div>
+        )}
+      </header>
+      <p className="note-anchor">{anchor}{repeat && <span className="note-tag">repeat</span>}</p>
+      {editing ? <NoteEditor initial={note.text} placeholder="Edit the note" onSave={onSave} onCancel={onCancel} /> : <p className="note-text">{note.text}</p>}
+    </article>
+  );
+}
+
+export function DraftCard({ author, anchor, on, onSave, onCancel }: { author: string; anchor: string; on: Note["on"]; onSave: (text: string) => void; onCancel: () => void }) {
+  return (
+    <article className={`note-card note-${on} note-draft`}>
+      <header className="note-head">
+        <Avatar name={author} />
+        <div className="note-who"><strong>{author}</strong></div>
+      </header>
+      <p className="note-anchor">{anchor}</p>
+      <NoteEditor placeholder={on === "count" ? "e.g. hit the arms out on 5, body roll 6-7-8" : "e.g. point to the crowd on this lyric"} onSave={onSave} onCancel={onCancel} />
+    </article>
+  );
+}

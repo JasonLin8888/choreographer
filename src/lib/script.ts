@@ -1,0 +1,138 @@
+import { activeClipAt, clipEnd, timelineDuration, timelineTicks, toSongTime, toTimelineTime } from "./counts";
+import { lineTime } from "./lyrics";
+import type { Clip, Note, Project } from "./types";
+
+// The notes stage's "script": the music cut laid out as a column of 8-counts (or 6s or 4s), each with the lyrics sung
+// in it. Blocks are numbered straight through the cut (1, 2, 3, …), the way a choreographer counts a piece, even when
+// the songs underneath change.
+
+export interface ScriptBeat {
+  time: number; // timeline seconds
+  count: number; // 1..N
+}
+
+export interface ScriptLine {
+  key: string;
+  time: number; // timeline seconds when the line starts (or when the clip starts, for a line already under way)
+  end: number;
+  songTime: number; // the line's start in its song
+  sourceId: string;
+  text: string;
+  carried: boolean; // started before this clip did
+}
+
+export interface Block {
+  key: string;
+  number: number | null; // null for a pickup: beats before the first count 1 of a clip
+  start: number;
+  end: number;
+  clip: Clip;
+  beats: ScriptBeat[];
+  lines: ScriptLine[];
+}
+
+// A moment in an original song, found in the cut. A moment can appear more than once if part of a song is used twice.
+export function occurrences(project: Project, sourceId: string, songTime: number) {
+  const times: number[] = [];
+  for (const clip of project.clips) {
+    if (clip.sourceId !== sourceId || songTime < clip.in - 1e-3 || songTime >= clip.out) continue;
+    const time = toTimelineTime(clip, songTime);
+    if (activeClipAt(project, time + 1e-4)?.id === clip.id) times.push(time);
+  }
+  return times.sort((a, b) => a - b);
+}
+
+export function buildScript(project: Project): Block[] {
+  const duration = timelineDuration(project);
+  const ticks = timelineTicks(project, 0, duration);
+  const blocks: Block[] = [];
+  let number = 0;
+  for (const tick of ticks) {
+    const last = blocks[blocks.length - 1];
+    if (!last || tick.count === 1 || tick.clipId !== last.clip.id) {
+      const clip = project.clips.find((c) => c.id === tick.clipId)!;
+      if (last) last.end = tick.time;
+      blocks.push({ key: `${clip.id}:${tick.time.toFixed(3)}`, number: tick.count === 1 ? ++number : null, start: tick.time, end: duration, clip, beats: [], lines: [] });
+    }
+    blocks[blocks.length - 1].beats.push({ time: tick.time, count: tick.count });
+  }
+  // The first block starts at 0:00, even if the first beat comes a moment later.
+  if (blocks.length) blocks[0].start = 0;
+
+  for (const line of scriptLines(project)) {
+    const block = blockAt(blocks, line.time);
+    if (block) block.lines.push(line);
+  }
+  return blocks;
+}
+
+// Every lyric line heard in the cut, in timeline order.
+export function scriptLines(project: Project): ScriptLine[] {
+  const lines: ScriptLine[] = [];
+  for (const clip of project.clips) {
+    const source = project.sources.find((s) => s.id === clip.sourceId);
+    const lyrics = source?.lyrics;
+    if (!lyrics?.synced || !lyrics.lines.length) continue;
+    const timed = lyrics.lines.map((line, i) => ({ text: line.text, songTime: lineTime(lyrics, line), i }));
+    timed.forEach((line, i) => {
+      const next = timed[i + 1]?.songTime ?? source!.duration;
+      if (next <= clip.in + 0.25 || line.songTime >= clip.out) return;
+      const carried = line.songTime < clip.in;
+      if (carried && !line.text) return;
+      const time = toTimelineTime(clip, Math.max(line.songTime, clip.in));
+      if (activeClipAt(project, time + 1e-4)?.id !== clip.id) return;
+      lines.push({ key: `${clip.id}:${line.i}`, time, end: toTimelineTime(clip, Math.min(next, clip.out)), songTime: line.songTime, sourceId: clip.sourceId, text: line.text, carried });
+    });
+  }
+  return lines.sort((a, b) => a.time - b.time);
+}
+
+export function blockAt(blocks: Block[], time: number) {
+  let found: Block | undefined = blocks[0];
+  for (const block of blocks) {
+    if (block.start <= time + 1e-4) found = block;
+    else break;
+  }
+  return found;
+}
+
+export function lineAt(lines: ScriptLine[], time: number) {
+  return lines.find((line) => time >= line.time - 1e-3 && time < line.end);
+}
+
+// Where each note shows up: under a block, at a time. Notes whose moment isn't in the cut anymore are kept aside.
+export interface PlacedNote {
+  note: Note;
+  time: number;
+  blockKey: string;
+  lineKey?: string;
+  repeat: boolean; // a second (or later) appearance of the same moment
+}
+
+export function placeNotes(project: Project, blocks: Block[]) {
+  const placed: PlacedNote[] = [];
+  const outside: Note[] = [];
+  for (const note of project.notes) {
+    const times = occurrences(project, note.sourceId, note.songTime);
+    if (!times.length) outside.push(note);
+    times.forEach((time, i) => {
+      const block = blockAt(blocks, time);
+      if (!block) return;
+      const line = note.on === "lyric" ? block.lines.filter((l) => l.time <= time + 0.05).pop() : undefined;
+      placed.push({ note, time, blockKey: block.key, lineKey: line?.key, repeat: i > 0 });
+    });
+  }
+  placed.sort((a, b) => a.time - b.time || a.note.createdAt - b.note.createdAt);
+  return { placed, outside };
+}
+
+// The song moment at a point on the timeline (for pinning a new note there).
+export function songMomentAt(project: Project, time: number) {
+  const clip = activeClipAt(project, time) ?? project.clips.find((c) => Math.abs(clipEnd(c) - time) < 0.05);
+  if (!clip) return null;
+  return { sourceId: clip.sourceId, songTime: toSongTime(clip, Math.min(time, clipEnd(clip) - 1e-3)) };
+}
+
+export function blockLabel(block: Block, n: number) {
+  return block.number === null ? "Pickup" : `${n}-count ${block.number}`;
+}

@@ -24,7 +24,14 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - Master EQ with presets (bass boost, vocal boost, hip hop, Chinese traditional, jazz, small speaker) and master volume.
    - Export the cut as a WAV. Undo/redo with ⌘Z / ⇧⌘Z; space plays and pauses.
 
-The other stages (notes, record, blocking, rehearsal, final edit) are next.
+4. **Notes:**
+   - The cut laid out as a column of 8-counts (or 6s or 4s), numbered straight through the piece, with the lyrics sung in each. It scrolls along with the music like Spotify's lyrics ("Follow music"); click any count or lyric to jump there.
+   - Notes pinned to a count go in the left margin, notes pinned to a lyric in the right margin, like comments in Google Docs, with your name on them. Double-click a count or lyric, use the + beside a lyric, or press N (count) or L (lyric) at the playhead while the music plays.
+   - Lyrics are looked up on LRCLIB automatically (matching the song's length), or searched, pasted (plain or LRC), and nudged earlier or later. Plain lyrics can be timed by tapping T as each line starts.
+   - Notes point at a moment in the original song, so they stay put when the cut changes; notes on parts cut out are kept in a list at the bottom.
+   - A count strip above the player shows the next few counts, and playback slows to 0.5–0.9× without changing pitch.
+
+The other stages (record, blocking, rehearsal, final edit) are next.
 
 ## Code map
 
@@ -37,5 +44,8 @@ The other stages (notes, record, blocking, rehearsal, final edit) are next.
 | `src/lib/audio/eq.ts` | EQ bands and presets |
 | `src/lib/store.ts` | The open project, undo/redo, autosave |
 | `src/lib/storage.ts` | Saving projects and audio in the browser |
-| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/` |
+| `src/lib/lyrics.ts` | LRCLIB search, LRC parsing |
+| `src/lib/script.ts` | The notes stage's column of 8-counts, lyrics in the cut, and where each note shows up |
+| `src/lib/author.ts` | The name shown on notes (kept in this browser) |
+| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/`, notes in `NotesStage.tsx` and `notes/` |
 | `src/dev.ts` | Dev only: `__choreo.addTestSong(bpm, seconds, name)` in the console makes a click-track song |

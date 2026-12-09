@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { go } from "../App";
 import { Icon } from "../components/Icon";
 import { engine } from "../lib/audio/engine";
+import { migrate } from "../lib/project";
 import { loadProject } from "../lib/storage";
 import { useProject } from "../lib/store";
 import { stages, type StageId } from "../lib/types";
 import MusicStage from "../stages/MusicStage";
 import CutStage from "../stages/CutStage";
 import ComingSoon from "../stages/ComingSoon";
+import NotesStage from "../stages/NotesStage";
 
 // A project open at a stage: the header with the stage tabs, and the stage itself.
 export default function ProjectScreen({ id, stage }: { id: string; stage?: StageId }) {
@@ -23,7 +25,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
     loadProject(id).then((loaded) => {
       if (cancelled) return;
       if (!loaded) return setMissing(true);
-      open(loaded);
+      open(migrate(loaded));
       loaded.sources.forEach((source) => void engine.load(source));
     });
     return () => {
@@ -91,6 +93,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
       </header>
       {current === "music" ? <MusicStage onNext={() => setStage("cut")} />
         : current === "cut" ? <CutStage onNext={() => setStage("notes")} onAddMusic={() => setStage("music")} />
+        : current === "notes" ? <NotesStage onNext={() => setStage("record")} onEditCut={() => setStage("cut")} />
         : <ComingSoon stage={current} />}
     </div>
   );

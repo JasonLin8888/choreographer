@@ -78,6 +78,13 @@ class Engine {
   private endsAt = 0;
   private paused = 0; // position while stopped
   playing = false;
+  // Slowed playback (0.5×–0.9×) keeps the pitch: the cut is mixed down once and played through an <audio> element,
+  // which can slow down without making the music lower. At 1× the live graph above is used.
+  rate = 1;
+  preparing = false;
+  private media: HTMLAudioElement | null = null;
+  private mediaKey = "";
+  private mediaUrl = "";
   private listeners = new Set<Listener>();
 
   context() {
@@ -121,6 +128,7 @@ class Engine {
   }
 
   position() {
+    if (this.playing && this.rate !== 1 && this.media) return this.media.currentTime;
     if (!this.playing || !this.ctx) return this.paused;
     return this.startPos + (this.ctx.currentTime - this.startedAt);
   }
@@ -135,6 +143,10 @@ class Engine {
   }
 
   play(project: Project, from = this.position()) {
+    if (this.rate !== 1) {
+      void this.playSlowed(project, from);
+      return;
+    }
     const ctx = this.context();
     void ctx.resume();
     this.stopNodes();
@@ -162,11 +174,13 @@ class Engine {
   pause() {
     this.paused = this.position();
     this.stopNodes();
+    this.media?.pause();
     this.playing = false;
     this.emit();
   }
 
   toggle(project: Project) {
+    if (this.preparing) return;
     if (this.playing) this.pause();
     else this.play(project, this.paused);
   }
@@ -177,6 +191,65 @@ class Engine {
 
   setMaster(db: number) {
     this.master?.gain.setTargetAtTime(dbToGain(db), this.master.context.currentTime, 0.02);
+  }
+
+  // Change the playback speed, keeping the position (and playing on if it was playing).
+  setRate(project: Project, rate: number) {
+    if (rate === this.rate) return;
+    const wasPlaying = this.playing;
+    if (wasPlaying) this.pause();
+    this.rate = rate;
+    this.emit();
+    if (wasPlaying) this.play(project, this.paused);
+    else if (rate !== 1) void this.prepareSlowed(project);
+  }
+
+  private slowedKey(project: Project) {
+    return JSON.stringify([project.clips, project.sources.map((s) => s.id), project.eq.gains, project.masterGainDb]);
+  }
+
+  // Mix the cut down for slowed playback, once per version of the cut.
+  private async prepareSlowed(project: Project) {
+    const key = this.slowedKey(project);
+    if (this.media && this.mediaKey === key) return this.media;
+    this.preparing = true;
+    this.emit();
+    try {
+      const url = URL.createObjectURL(encodeWav(await this.render(project)));
+      if (this.mediaUrl) URL.revokeObjectURL(this.mediaUrl);
+      this.mediaUrl = url;
+      this.mediaKey = key;
+      this.media ||= new Audio();
+      this.media.preservesPitch = true;
+      this.media.src = url;
+      await new Promise<void>((resolve) => {
+        if (this.media!.readyState >= 1) resolve();
+        else this.media!.addEventListener("loadedmetadata", () => resolve(), { once: true });
+      });
+      return this.media;
+    } finally {
+      this.preparing = false;
+      this.emit();
+    }
+  }
+
+  private async playSlowed(project: Project, from: number) {
+    this.stopNodes();
+    const duration = timelineDuration(project);
+    if (from >= duration - 0.01) from = 0;
+    const media = await this.prepareSlowed(project);
+    if (this.rate === 1) return; // switched back while preparing
+    media.playbackRate = this.rate;
+    media.currentTime = from;
+    this.endsAt = duration;
+    try {
+      await media.play();
+    } catch {
+      return;
+    }
+    this.playing = true;
+    this.emit();
+    this.watchEnd();
   }
 
   private watchEnd() {

@@ -17,6 +17,11 @@ const paths: Record<string, string> = {
   magnet: "M6 4v7a6 6 0 0 0 12 0V4M6 8h4M14 8h4",
   arrow: "M5 12h14M13 6l6 6-6 6",
   x: "M6 6l12 12M18 6 6 18",
+  pencil: "M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4",
+  lyrics: "M4 6h16M4 12h10M4 18h8M17 21v-7l4-1",
+  follow: "M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+  note: "M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof paths | string; size?: number }) {
