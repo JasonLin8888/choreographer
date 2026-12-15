@@ -1,10 +1,12 @@
-import { encodeWav } from "./lib/audio/engine";
+import { encodeWav, engine } from "./lib/audio/engine";
 import { importSongs, totalSourceSeconds } from "./lib/project";
 import { useProject } from "./lib/store";
 
 // Development only: make a test song (a kick on every beat, a high click on every count 1) and add it to the open
 // project, so the cut can be tried without real music. In the console: __choreo.addTestSong(100, 40, "Test A")
-async function makeSong(bpm: number, seconds: number, firstBeat = 0.5) {
+// With accents, some beats also get a snare-like hit in a fixed pseudo-random pattern, so the song isn't perfectly
+// regular (needed to test lining videos up by sound, which can't tell identical beats apart).
+async function makeSong(bpm: number, seconds: number, firstBeat = 0.5, accents = false) {
   const rate = 44100;
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
   const period = 60 / bpm;
@@ -19,12 +21,24 @@ async function makeSong(bpm: number, seconds: number, firstBeat = 0.5) {
     osc.connect(gain).connect(ctx.destination);
     osc.start(t);
     osc.stop(t + 0.2);
+    if (accents && (Math.sin(i * 12.9898) * 43758.5453) % 1 > 0.55) {
+      const at = t + period / 2;
+      const hit = ctx.createOscillator();
+      const g = ctx.createGain();
+      hit.type = "square";
+      hit.frequency.setValueAtTime(400 + ((i * 37) % 5) * 120, at);
+      g.gain.setValueAtTime(0.5, at);
+      g.gain.exponentialRampToValueAtTime(0.001, at + 0.1);
+      hit.connect(g).connect(ctx.destination);
+      hit.start(at);
+      hit.stop(at + 0.12);
+    }
   }
   return encodeWav(await ctx.startRendering());
 }
 
-async function addTestSong(bpm = 100, seconds = 40, name = `Test ${bpm} BPM`) {
-  const blob = await makeSong(bpm, seconds);
+async function addTestSong(bpm = 100, seconds = 40, name = `Test ${bpm} BPM`, accents = false) {
+  const blob = await makeSong(bpm, seconds, 0.5, accents);
   const file = new File([blob], `${name}.wav`, { type: "audio/wav" });
   const { project, commit } = useProject.getState();
   if (!project) throw new Error("Open a project first");
@@ -33,4 +47,4 @@ async function addTestSong(bpm = 100, seconds = 40, name = `Test ${bpm} BPM`) {
   return result.sources.map((s) => ({ name: s.name, bpm: s.bpm, count1: s.count1 }));
 }
 
-(window as unknown as { __choreo: unknown }).__choreo = { addTestSong, store: useProject };
+(window as unknown as { __choreo: unknown }).__choreo = { addTestSong, store: useProject, engine };

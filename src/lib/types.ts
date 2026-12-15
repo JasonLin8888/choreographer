@@ -57,6 +57,7 @@ export interface Note {
   author: string;
   createdAt: number;
   updatedAt: number;
+  takeId?: string; // written while watching this video
 }
 
 // A piece of a song placed on the timeline.
@@ -94,6 +95,21 @@ export interface Project {
   notes: Note[];
   dancers: Dancer[];
   formations: Formation[];
+  takes: Take[];
+}
+
+// A video of the dance: recorded in the app (with the music recorded straight from the app) or uploaded. `start` is
+// where in the music cut the video's first frame falls, so notes made while watching land on the right count.
+export interface Take {
+  id: string;
+  name: string;
+  fileKey: string;
+  mime: string;
+  duration: number;
+  start: number; // timeline seconds at the video's 0:00
+  origin: "recorded" | "uploaded";
+  synced: "recorded" | "auto" | "manual" | "unsynced";
+  createdAt: number;
 }
 
 // A dancer in the piece. Their label on stage (initials) is worked out from the names, so it stays unique.

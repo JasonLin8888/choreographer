@@ -92,6 +92,7 @@ const ScriptRow = memo(function ScriptRow({ project, block, isNow, nowTime, note
       note={p.note}
       anchor={anchorText(project, block, p.note.on, p.note.sourceId, p.note.songTime, block.lines.find((l) => l.key === p.lineKey))}
       repeat={p.repeat}
+      from={p.note.takeId ? project.takes.find((t) => t.id === p.note.takeId)?.name : undefined}
       active={nowTime !== null && Math.abs(nowTime - p.time) < 0.6}
       editing={editingId === p.note.id}
       onSeek={() => actions.seek(p.time)}

@@ -68,6 +68,7 @@ interface CardProps {
   note: Note;
   anchor: string;
   repeat: boolean;
+  from?: string;
   active: boolean;
   editing: boolean;
   onSeek: () => void;
@@ -77,7 +78,7 @@ interface CardProps {
   onCancel: () => void;
 }
 
-export function NoteCard({ note, anchor, repeat, active, editing, onSeek, onEdit, onDelete, onSave, onCancel }: CardProps) {
+export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, onEdit, onDelete, onSave, onCancel }: CardProps) {
   return (
     <article className={`note-card note-${note.on}${active ? " is-now" : ""}${repeat ? " is-repeat" : ""}`} onClick={() => !editing && onSeek()}>
       <header className="note-head">
@@ -93,7 +94,7 @@ export function NoteCard({ note, anchor, repeat, active, editing, onSeek, onEdit
           </div>
         )}
       </header>
-      <p className="note-anchor">{anchor}{repeat && <span className="note-tag">repeat</span>}</p>
+      <p className="note-anchor">{anchor}{repeat && <span className="note-tag">repeat</span>}{from && <span className="note-tag">from {from}</span>}</p>
       {editing ? <NoteEditor initial={note.text} placeholder="Edit the note" onSave={onSave} onCancel={onCancel} /> : <p className="note-text">{note.text}</p>}
     </article>
   );

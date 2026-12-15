@@ -16,7 +16,7 @@ export const loadProject = (id: string) => get<Project>(id, projects);
 export const saveProject = (project: Project) => set(project.id, project, projects);
 
 export async function deleteProject(project: Project) {
-  await Promise.all(project.sources.map((source) => del(source.fileKey, files)));
+  await Promise.all([...project.sources, ...(project.takes ?? [])].map((item) => del(item.fileKey, files)));
   await del(project.id, projects);
 }
 

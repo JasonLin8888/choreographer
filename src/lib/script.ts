@@ -88,9 +88,10 @@ export function scriptLines(project: Project): ScriptLine[] {
 }
 
 export function blockAt(blocks: Block[], time: number) {
+  // A moment a hair before a count 1 (within 50 ms) counts as on it.
   let found: Block | undefined = blocks[0];
   for (const block of blocks) {
-    if (block.start <= time + 1e-4) found = block;
+    if (block.start <= time + 0.05) found = block;
     else break;
   }
   return found;

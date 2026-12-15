@@ -86,6 +86,8 @@ class Engine {
   private mediaKey = "";
   private mediaUrl = "";
   private listeners = new Set<Listener>();
+  // A copy of what's playing, for recording a video with the music in it (see record()).
+  private tap: MediaStreamAudioDestinationNode | null = null;
 
   context() {
     this.ctx ||= new AudioContext();
@@ -156,6 +158,7 @@ class Engine {
     this.master = ctx.createGain();
     this.master.gain.value = dbToGain(project.masterGainDb);
     this.eq.output.connect(this.master).connect(ctx.destination);
+    if (this.tap) this.master.connect(this.tap);
     const when = ctx.currentTime + 0.03;
     this.nodes = scheduleClips(ctx, project, this.buffers, this.eq.input, from, when);
     this.startedAt = when;
@@ -191,6 +194,20 @@ class Engine {
 
   setMaster(db: number) {
     this.master?.gain.setTargetAtTime(dbToGain(db), this.master.context.currentTime, 0.02);
+  }
+
+  // An audio stream of the music as it plays (clean, straight from the app rather than through a microphone), with an
+  // optional microphone mixed in, for recording a dance video. Call the returned function to stop mixing the mic.
+  recordStream(mic?: MediaStream) {
+    const ctx = this.context();
+    void ctx.resume();
+    if (!this.tap) {
+      this.tap = ctx.createMediaStreamDestination();
+      if (this.master && this.playing) this.master.connect(this.tap);
+    }
+    const micNode = mic ? ctx.createMediaStreamSource(mic) : null;
+    micNode?.connect(this.tap);
+    return { stream: this.tap.stream, stop: () => micNode?.disconnect() };
   }
 
   // Change the playback speed, keeping the position (and playing on if it was playing).

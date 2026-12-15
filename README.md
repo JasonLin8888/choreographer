@@ -42,7 +42,14 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - Transition check: lists pairs who still bump into each other (and when) and dancers who'd have to run (more than 1.5 squares a count). Clicking one picks those dancers and jumps there. The formation bar marks transitions with problems.
    - Least walking: swaps who stands in which spot so everyone (or the selected dancers) walks as little as possible from the formation before (the Hungarian algorithm).
 
-The other stages (record, rehearsal, final edit) are next.
+7. **Record:**
+   - Film yourself with the camera after a countdown (none, 3, 5 or 10 s, with beeps), starting at the playhead or from the top. The music is recorded straight from the app into the video, so takes sound clean and line up with the counts exactly; the microphone can be mixed in for counting out loud.
+   - While recording, the screen shows the 8-count and count in big type, the lyric being sung and the next one, and the notes pinned to this 8-count and the next.
+   - Or upload videos: each one is lined up with the music automatically by matching its sound to the cut (or by hand, a count or a tenth of a second at a time).
+   - Watch takes mirrored or slowed (0.5×, 0.75×), with the same notes on screen, and press N or L to add a note on the count or lyric you're watching. Those notes are pinned to the song, so they show up in Notes too (marked with the take's name).
+   - Rename, download (MP4 where the browser can record it), or delete takes.
+
+The other stages (rehearsal, final edit) are next.
 
 ## Code map
 
@@ -59,6 +66,7 @@ The other stages (record, rehearsal, final edit) are next.
 | `src/lib/script.ts` | The notes stage's column of 8-counts, lyrics in the cut, and where each note shows up |
 | `src/lib/blocking.ts` | The stage, dancer labels, formations in time, and where every dancer is at any moment |
 | `src/lib/paths.ts` | Path planning between formations, the transition check, and least-walking spot assignment |
+| `src/lib/video.ts` | Recording format, video length, and lining videos up with the music by sound |
 | `src/lib/author.ts` | The name shown on notes (kept in this browser) |
-| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/`, notes in `NotesStage.tsx` and `notes/`, blocking in `BlockingStage.tsx` and `blocking/` |
-| `src/dev.ts` | Dev only: `__choreo.addTestSong(bpm, seconds, name)` in the console makes a click-track song |
+| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/`, notes in `NotesStage.tsx` and `notes/`, blocking in `BlockingStage.tsx` and `blocking/`, recording in `RecordStage.tsx` and `record/` |
+| `src/dev.ts` | Dev only: `__choreo.addTestSong(bpm, seconds, name, accents)` in the console makes a click-track song (accents: an irregular pattern, for testing lining videos up) |
