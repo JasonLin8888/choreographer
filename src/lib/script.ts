@@ -136,3 +136,22 @@ export function songMomentAt(project: Project, time: number) {
 export function blockLabel(block: Block, n: number) {
   return block.number === null ? "Pickup" : `${n}-count ${block.number}`;
 }
+
+// "8-count 12 · count 3": where a moment falls in the cut's counts.
+export function momentLabel(blocks: Block[], n: number, time: number) {
+  const block = blockAt(blocks, time);
+  if (!block || !block.beats.length) return "";
+  const beat = block.beats.reduce((best, b) => (Math.abs(b.time - time) < Math.abs(best.time - time) ? b : best));
+  return `${blockLabel(block, n)} · count ${beat.count}`;
+}
+
+// The nearest count 1 (or, with phrase false, the nearest count) to a moment in the cut.
+export function snapToCount(blocks: Block[], time: number, phrase: boolean) {
+  let best: number | null = null;
+  for (const block of blocks)
+    for (const beat of block.beats) {
+      if (phrase && beat.count !== 1) continue;
+      if (best === null || Math.abs(beat.time - time) < Math.abs(best - time)) best = beat.time;
+    }
+  return best ?? time;
+}

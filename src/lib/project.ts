@@ -20,12 +20,14 @@ export function newProject(name: string): Project {
     eq: { preset: "flat", gains: presetGains("flat") },
     masterGainDb: 0,
     notes: [],
+    dancers: [],
+    formations: [],
   };
 }
 
 // Fill in fields added after a project was first saved.
 export function migrate(project: Project): Project {
-  return { ...project, notes: project.notes ?? [] };
+  return { ...project, notes: project.notes ?? [], dancers: project.dancers ?? [], formations: project.formations ?? [] };
 }
 
 export const totalSourceSeconds = (project: Project) => project.sources.reduce((sum, s) => sum + s.duration, 0);
@@ -81,7 +83,7 @@ export async function importSongs(files: File[], existingSeconds: number, onProg
 export async function removeSource(project: Project, sourceId: string): Promise<Project> {
   const source = project.sources.find((s) => s.id === sourceId);
   if (source) await deleteFile(source.fileKey);
-  return { ...project, sources: project.sources.filter((s) => s.id !== sourceId), clips: project.clips.filter((c) => c.sourceId !== sourceId), notes: project.notes.filter((n) => n.sourceId !== sourceId) };
+  return { ...project, sources: project.sources.filter((s) => s.id !== sourceId), clips: project.clips.filter((c) => c.sourceId !== sourceId), notes: project.notes.filter((n) => n.sourceId !== sourceId), formations: project.formations.filter((f) => f.sourceId !== sourceId) };
 }
 
 export function makeClip(source: Source, track: number, start: number): Clip {

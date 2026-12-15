@@ -92,6 +92,35 @@ export interface Project {
   eq: EqSettings;
   masterGainDb: number;
   notes: Note[];
+  dancers: Dancer[];
+  formations: Formation[];
+}
+
+// A dancer in the piece. Their label on stage (initials) is worked out from the names, so it stays unique.
+export interface Dancer {
+  id: string;
+  name: string;
+  color: string;
+}
+
+// Where a dancer stands, in stage units (see blocking.ts): x from stage center (negative is the audience's left),
+// y from the front edge of the stage toward the back. A color here overrides the dancer's own color in this formation
+// only, e.g. to show who does the left side or who comes in on which count of a canon.
+export interface Spot {
+  x: number;
+  y: number;
+  color?: string;
+}
+
+// A formation, pinned (like a note) to the moment in a song when dancers are set in it. They move into it over the
+// transition's counts just before; null means the transition hasn't been timed yet.
+export interface Formation {
+  id: string;
+  name: string;
+  sourceId: string;
+  songTime: number;
+  transition: number | null;
+  spots: Record<string, Spot>; // by dancer id; a dancer without a spot is offstage
 }
 
 // The most audio a project can hold, so times always fit in m:ss (99:59).

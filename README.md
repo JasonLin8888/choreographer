@@ -31,7 +31,14 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - Notes point at a moment in the original song, so they stay put when the cut changes; notes on parts cut out are kept in a list at the bottom.
    - A count strip above the player shows the next few counts, and playback slows to 0.5–0.9× without changing pitch.
 
-The other stages (record, blocking, rehearsal, final edit) are next.
+5. **Blocking** (first part):
+   - Dancers: add them one by one or paste a list. Each has a color and is labeled on stage by initials (with extra letters when two would match, like arrangeus), with the full name underneath.
+   - A stage seen from above, audience at the bottom, with a grid and numbered marks along the front (0 at center). Dancers waiting offstage stand in the wings.
+   - Formations are set on a count (snapped to a count 1, or any count), and dancers move into each one over a set number of counts just before (2, 4, 8, 16, any number, or untimed). The formation bar under the stage shows where each one is set and how long each transition takes, and flags a transition that's longer than the time since the last formation.
+   - Drag dancers (shift-click or drag a box to move several), nudge with the arrows, drag into the wings to take them offstage. Recolor dancers within one formation to show different choreography (left vs right side, canon entrances).
+   - Play the music and watch dancers move between formations (straight lines for now), at full or slowed speed.
+
+The other stages (record, rehearsal, final edit) and the second part of blocking (paths planned around each other, and warnings for messy transitions) are next.
 
 ## Code map
 
@@ -46,6 +53,7 @@ The other stages (record, blocking, rehearsal, final edit) are next.
 | `src/lib/storage.ts` | Saving projects and audio in the browser |
 | `src/lib/lyrics.ts` | LRCLIB search, LRC parsing |
 | `src/lib/script.ts` | The notes stage's column of 8-counts, lyrics in the cut, and where each note shows up |
+| `src/lib/blocking.ts` | The stage, dancer labels, formations in time, and where every dancer is at any moment |
 | `src/lib/author.ts` | The name shown on notes (kept in this browser) |
-| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/`, notes in `NotesStage.tsx` and `notes/` |
+| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/`, notes in `NotesStage.tsx` and `notes/`, blocking in `BlockingStage.tsx` and `blocking/` |
 | `src/dev.ts` | Dev only: `__choreo.addTestSong(bpm, seconds, name)` in the console makes a click-track song |
