@@ -36,9 +36,13 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - A stage seen from above, audience at the bottom, with a grid and numbered marks along the front (0 at center). Dancers waiting offstage stand in the wings.
    - Formations are set on a count (snapped to a count 1, or any count), and dancers move into each one over a set number of counts just before (2, 4, 8, 16, any number, or untimed). The formation bar under the stage shows where each one is set and how long each transition takes, and flags a transition that's longer than the time since the last formation.
    - Drag dancers (shift-click or drag a box to move several), nudge with the arrows, drag into the wings to take them offstage. Recolor dancers within one formation to show different choreography (left vs right side, canon entrances).
-   - Play the music and watch dancers move between formations (straight lines for now), at full or slowed speed.
+   - Play the music and watch dancers move between formations, at full or slowed speed.
+6. **Blocking paths** (second part):
+   - Planned paths: every transition is planned so dancers don't run into each other. Each dancer starts with a straight line; the longest moves are planned first, and anyone who'd come too close to someone curves to one side or starts a count or two later. Dashed lines on the stage show where each dancer goes. "Straight" turns planning off.
+   - Transition check: lists pairs who still bump into each other (and when) and dancers who'd have to run (more than 1.5 squares a count). Clicking one picks those dancers and jumps there. The formation bar marks transitions with problems.
+   - Least walking: swaps who stands in which spot so everyone (or the selected dancers) walks as little as possible from the formation before (the Hungarian algorithm).
 
-The other stages (record, rehearsal, final edit) and the second part of blocking (paths planned around each other, and warnings for messy transitions) are next.
+The other stages (record, rehearsal, final edit) are next.
 
 ## Code map
 
@@ -54,6 +58,7 @@ The other stages (record, rehearsal, final edit) and the second part of blocking
 | `src/lib/lyrics.ts` | LRCLIB search, LRC parsing |
 | `src/lib/script.ts` | The notes stage's column of 8-counts, lyrics in the cut, and where each note shows up |
 | `src/lib/blocking.ts` | The stage, dancer labels, formations in time, and where every dancer is at any moment |
+| `src/lib/paths.ts` | Path planning between formations, the transition check, and least-walking spot assignment |
 | `src/lib/author.ts` | The name shown on notes (kept in this browser) |
 | `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/`, notes in `NotesStage.tsx` and `notes/`, blocking in `BlockingStage.tsx` and `blocking/` |
 | `src/dev.ts` | Dev only: `__choreo.addTestSong(bpm, seconds, name)` in the console makes a click-track song |

@@ -1,4 +1,5 @@
 import { activeClipAt, beatLength } from "./counts";
+import { legAt, type Plan } from "./paths";
 import { occurrences } from "./script";
 import type { Dancer, Formation, Project, Spot } from "./types";
 import { clamp } from "./util";
@@ -113,12 +114,18 @@ export interface Shown {
   onstage: boolean; // false while waiting in the wings
 }
 
-const ease = (t: number) => t * t * (3 - 2 * t);
 const wingFor = (spot: Spot) => ({ x: spot.x < 0 ? -WING : WING, y: spot.y });
 
-// Where every dancer is at a phase: standing in a formation, or partway along a straight line between two. A dancer
-// entering or leaving walks from or to the nearer wing.
-export function shownAt(dancers: Dancer[], timed: TimedFormation[], phase: Phase): Map<string, Shown> {
+// How many counts a transition takes (an untimed one takes the whole gap since the last formation).
+export function transitionCounts(project: Project, timed: TimedFormation[], i: number) {
+  if (i === 0) return 0;
+  return (timed[i].time - moveStart(project, timed, i)) / beatAt(project, timed[i].time - 1e-3);
+}
+
+// Where every dancer is at a phase: standing in a formation, or partway along their path between two (a planned path
+// from paths.ts if there is one, otherwise a straight line). A dancer entering or leaving walks from or to the nearer
+// wing.
+export function shownAt(dancers: Dancer[], timed: TimedFormation[], phase: Phase, plans?: Map<number, Plan>): Map<string, Shown> {
   const shown = new Map<string, Shown>();
   const offstageY = (i: number) => DEPTH - 0.8 - (i % 10) * 0.95;
   dancers.forEach((dancer, i) => {
@@ -131,15 +138,10 @@ export function shownAt(dancers: Dancer[], timed: TimedFormation[], phase: Phase
     const a = timed[phase.from].formation.spots[dancer.id];
     const b = timed[phase.to].formation.spots[dancer.id];
     if (!a && !b) return shown.set(dancer.id, parked);
-    const from = a ?? wingFor(b!);
-    const to = b ?? wingFor(a!);
-    const t = ease(phase.progress);
-    shown.set(dancer.id, {
-      x: from.x + (to.x - from.x) * t,
-      y: from.y + (to.y - from.y) * t,
-      color: (t < 0.5 ? a?.color : b?.color) ?? b?.color ?? a?.color ?? dancer.color,
-      onstage: true,
-    });
+    const leg = plans?.get(phase.to)?.legs.get(dancer.id) ?? { from: a ?? wingFor(b!), to: b ?? wingFor(a!), bow: 0, delay: 0, enters: !a, exits: !b };
+    const at = legAt(leg, phase.progress);
+    const half = phase.progress < 0.5;
+    shown.set(dancer.id, { x: at.x, y: at.y, color: (half ? a?.color : b?.color) ?? b?.color ?? a?.color ?? dancer.color, onstage: true });
   });
   return shown;
 }

@@ -422,3 +422,13 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
 @media (max-width: 1100px) {
   .blocking-body { grid-template-columns: 200px minmax(0, 1fr) 240px; }
 }
+.move-path { fill: none; stroke-width: .06; stroke-dasharray: .18 .12; opacity: .55; pointer-events: none; }
+.move-path.selected { opacity: 1; stroke-width: .08; }
+.move-path.warn { opacity: .95; }
+.dancer.flagged circle { stroke: var(--danger); stroke-width: .09; }
+.dancer.flagged.selected circle { stroke: #fff; }
+.warnings { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.warnings button { width: 100%; padding: 6px 8px; border: 1px solid rgb(255 107 107 / .35); border-radius: 6px; background: rgb(255 107 107 / .08); color: var(--ink); font-size: 12.5px; text-align: left; }
+.warnings button:hover { background: rgb(255 107 107 / .16); }
+.fbar-move.warn { fill: rgb(255 184 77 / .7); }
+@media (max-width: 1500px) { .blocking-stage .toolbar-hint { display: none; } }

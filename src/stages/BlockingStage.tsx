@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Transport, usePlayhead } from "../components/Transport";
 import { engine } from "../lib/audio/engine";
-import { PALETTE, arrangeRows, clampToStage, dancerLabels, nextColor, phaseAt, shownAt, timeFormations, transitionTooLong } from "../lib/blocking";
+import { DEPTH, PALETTE, arrangeRows, clampToStage, dancerLabels, moveStart, nextColor, phaseAt, shownAt, timeFormations, transitionCounts, transitionTooLong } from "../lib/blocking";
+import { leastWalking, legPath, planTransition, walking, type Plan } from "../lib/paths";
 import { timelineDuration } from "../lib/counts";
 import { buildScript, momentLabel, snapToCount, songMomentAt } from "../lib/script";
 import { useProject } from "../lib/store";
@@ -38,6 +39,9 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
   const [snapStep, setSnapStep] = useState(0.5);
   const [onCountOne, setOnCountOne] = useState(true);
   const [showNames, setShowNames] = useState(true);
+  const [planned, setPlanned] = useState(true);
+  const [showPaths, setShowPaths] = useState(true);
+  const [walkNote, setWalkNote] = useState<string | null>(null);
   const latest = useRef(project);
   latest.current = project;
   const duration = timelineDuration(project);
@@ -51,12 +55,43 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
   const blocks = useMemo(() => buildScript(project), [project.clips, project.sources, project.countsPerPhrase]); // eslint-disable-line react-hooks/exhaustive-deps
   const labels = useMemo(() => dancerLabels(project.dancers), [project.dancers]);
   const { timed, outside } = useMemo(() => timeFormations(project), [project]);
+  // A path plan for every transition, worked out again whenever the formations, dancers or timing change.
+  // Each transition's plan is kept, so editing one formation only re-plans the transitions into and out of it.
+  const planCache = useRef(new Map<string, Plan>());
+  const plans = useMemo(() => {
+    const map = new Map<number, Plan>();
+    const ids = project.dancers.map((d) => d.id).join();
+    for (let i = 1; i < timed.length; i++) {
+      const counts = transitionCounts(project, timed, i);
+      const key = JSON.stringify([ids, timed[i - 1].formation.spots, timed[i].formation.spots, Math.round(counts * 100), planned]);
+      let plan = planCache.current.get(key);
+      if (!plan) {
+        plan = planTransition(project.dancers, timed[i - 1].formation, timed[i].formation, counts, planned);
+        if (planCache.current.size > 300) planCache.current.clear();
+        planCache.current.set(key, plan);
+      }
+      map.set(i, plan);
+    }
+    return map;
+  }, [timed, project.dancers, planned]); // eslint-disable-line react-hooks/exhaustive-deps
+  const warned = useMemo(() => new Set([...plans].filter(([, plan]) => plan.warnings.length).map(([i]) => i)), [plans]);
   const phase = phaseAt(project, timed, position);
-  const shown = shownAt(project.dancers, timed, phase);
+  const shown = shownAt(project.dancers, timed, phase, plans);
   const holding = phase.kind === "hold" ? timed[phase.index] : null;
   const target = phase.kind === "move" ? timed[phase.to] : holding;
   const targetIndex = phase.kind === "move" ? phase.to : phase.kind === "hold" ? phase.index : -1;
   const editable = !playing && !!holding;
+  const plan = targetIndex > 0 ? plans.get(targetIndex) : undefined;
+  const pathsShown = showPaths && plan
+    ? [...plan.legs].filter(([, leg]) => Math.hypot(leg.to.x - leg.from.x, leg.to.y - leg.from.y) > 0.05).map(([id, leg]) => ({
+        id,
+        d: legPath(leg, DEPTH),
+        color: target!.formation.spots[id]?.color ?? project.dancers.find((d) => d.id === id)?.color ?? "#fff",
+        warn: plan.warnings.some((w) => (w.kind === "close" ? w.ids.includes(id) : w.id === id)),
+      }))
+    : [];
+  const flagged = new Set(plan?.warnings.flatMap((w) => (w.kind === "close" ? w.ids : [w.id])) ?? []);
+  const nameOf = (id: string) => project.dancers.find((d) => d.id === id)?.name.split(/\s+/)[0] ?? "?";
   const onstage = new Set(project.dancers.filter((d) => shown.get(d.id)?.onstage).map((d) => d.id));
 
   const seek = useCallback((time: number) => engine.seek(latest.current, time), []);
@@ -192,6 +227,12 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
           ))}
         </div>
         <button className={`toggle${showNames ? " toggle-on" : ""}`} aria-pressed={showNames} onClick={() => setShowNames(!showNames)}>Names</button>
+        <div className="seg" role="group" aria-label="Paths">
+          <span className="seg-label">Paths</span>
+          <button aria-pressed={planned} onClick={() => setPlanned(true)} title="Curve and stagger paths so dancers don't run into each other">planned</button>
+          <button aria-pressed={!planned} onClick={() => setPlanned(false)}>straight</button>
+        </div>
+        <button className={`toggle${showPaths ? " toggle-on" : ""}`} aria-pressed={showPaths} onClick={() => setShowPaths(!showPaths)}>Show paths</button>
         <span className="toolbar-hint small muted">Drag dancers · shift-click or drag a box to pick several · arrows nudge · drag to the wings to take offstage · [ ] jump between formations</span>
       </div>
 
@@ -217,7 +258,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
         />
 
         <div className="stage-wrap">
-          <StageView dancers={project.dancers} labels={labels} shown={shown} editable={editable} selected={selected} snapStep={snapStep} showNames={showNames} onSelect={setSelected} onDrop={setSpots} />
+          <StageView dancers={project.dancers} labels={labels} shown={shown} editable={editable} selected={selected} snapStep={snapStep} showNames={showNames} paths={pathsShown} flagged={flagged} onSelect={setSelected} onDrop={setSpots} />
           {!project.dancers.length && <p className="stage-hint">Add your dancers on the left to get started.</p>}
           {!!project.dancers.length && !timed.length && <p className="stage-hint">Move the playhead to where the first formation starts and press <strong>Formation at playhead</strong>.</p>}
           {phase.kind === "move" && !playing && <p className="stage-hint">Dancers are moving here. Go to a formation (◆ below) to move them.</p>}
@@ -286,6 +327,52 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
                 </section>
               )}
 
+              {plan && (
+                <section className="panel-section">
+                  <h4>Transition check</h4>
+                  {plan.warnings.length === 0 ? (
+                    <p className="ok-text small">No one bumps into anyone, and no one has to rush.</p>
+                  ) : (
+                    <ul className="warnings">
+                      {plan.warnings.slice(0, 6).map((w, i) => (
+                        <li key={i}>
+                          <button onClick={() => {
+                            setSelected(new Set(w.kind === "close" ? w.ids : [w.id]));
+                            if (w.kind === "close") {
+                              const start = moveStart(project, timed, targetIndex);
+                              seek(start + w.progress * (target!.time - start));
+                            }
+                          }}>
+                            {w.kind === "close"
+                              ? <><strong>{nameOf(w.ids[0])} and {nameOf(w.ids[1])}</strong> bump into each other{` around ${momentLabel(blocks, n, moveStart(project, timed, targetIndex) + w.progress * (target!.time - moveStart(project, timed, targetIndex)))}`}</>
+                              : <><strong>{nameOf(w.id)}</strong> covers {w.distance.toFixed(1)} squares in {Math.round(w.counts * 10) / 10} counts: that's a run</>}
+                          </button>
+                        </li>
+                      ))}
+                      {plan.warnings.length > 6 && <li className="muted small">and {plan.warnings.length - 6} more. Try Least walking, or more counts.</li>}
+                    </ul>
+                  )}
+                  {planned && <p className="muted small">Paths curve or start a count or two late to keep dancers apart. Dashed lines show where each dancer goes.</p>}
+                  {holding && phase.kind === "hold" && (
+                    <>
+                      <button className="btn btn-sm" title="Swap who stands where so everyone walks as little as possible" onClick={() => {
+                        const prev = timed[targetIndex - 1].formation;
+                        const ids = selected.size >= 2 ? [...selected] : Object.keys(target!.formation.spots);
+                        const swapped = leastWalking(ids, prev, target!.formation);
+                        const before = walking(Object.keys(swapped), prev, target!.formation.spots);
+                        const after = walking(Object.keys(swapped), prev, swapped);
+                        if (before - after < 0.05) setWalkNote("Already the least walking.");
+                        else {
+                          setSpots(swapped);
+                          setWalkNote(`Swapped spots: ${(before - after).toFixed(1)} fewer squares of walking in all.`);
+                        }
+                      }}>Least walking{selected.size >= 2 ? ` (${selected.size} selected)` : ""}</button>
+                      {walkNote && <p className="muted small">{walkNote}</p>}
+                    </>
+                  )}
+                </section>
+              )}
+
               {holding && selected.size > 0 && (
                 <section className="panel-section">
                   <h4>{selected.size} selected</h4>
@@ -314,7 +401,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
         </aside>
       </div>
 
-      <FormationBar project={project} blocks={blocks} timed={timed} current={target?.formation.id ?? null} position={position} duration={duration} onSeek={seek} onPick={goTo} />
+      <FormationBar warned={warned} project={project} blocks={blocks} timed={timed} current={target?.formation.id ?? null} position={position} duration={duration} onSeek={seek} onPick={goTo} />
 
       <footer className="cut-footer">
         <Transport duration={duration} onToggle={() => engine.toggle(project)} onSeek={seek}>

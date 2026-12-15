@@ -9,7 +9,7 @@ import { clamp } from "../../lib/util";
 
 const H = 64;
 
-export function FormationBar({ project, blocks, timed, current, position, duration, onSeek, onPick }: { project: Project; blocks: Block[]; timed: TimedFormation[]; current: string | null; position: number; duration: number; onSeek: (time: number) => void; onPick: (index: number) => void }) {
+export function FormationBar({ project, blocks, timed, current, position, duration, onSeek, onPick, warned }: { warned: Set<number>; project: Project; blocks: Block[]; timed: TimedFormation[]; current: string | null; position: number; duration: number; onSeek: (time: number) => void; onPick: (index: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(800);
   useEffect(() => {
@@ -43,7 +43,7 @@ export function FormationBar({ project, blocks, timed, current, position, durati
           const start = moveStart(project, timed, i);
           const untimed = t.formation.transition === null;
           const bad = transitionTooLong(project, timed, i);
-          return <rect key={`m${t.formation.id}`} className={`fbar-move${untimed ? " untimed" : ""}${bad ? " bad" : ""}`} x={x(start)} y={44} width={Math.max(2, x(t.time) - x(start))} height={12} rx={3} fill={untimed ? "url(#untimed)" : undefined} />;
+          return <rect key={`m${t.formation.id}`} className={`fbar-move${untimed ? " untimed" : ""}${bad ? " bad" : warned.has(i) ? " warn" : ""}`} x={x(start)} y={44} width={Math.max(2, x(t.time) - x(start))} height={12} rx={3} fill={untimed ? "url(#untimed)" : undefined} />;
         })}
         {timed.map((t, i) => (
           <g key={t.formation.id} className={`fbar-formation${t.formation.id === current ? " current" : ""}`} transform={`translate(${x(t.time)} 0)`} onPointerDown={(e) => { e.stopPropagation(); onPick(i); }}>

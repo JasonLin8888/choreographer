@@ -17,13 +17,15 @@ interface Props {
   selected: Set<string>;
   snapStep: number;
   showNames: boolean;
+  paths?: { id: string; d: string; color: string; warn: boolean }[];
+  flagged?: Set<string>;
   onSelect: (ids: Set<string>) => void;
   onDrop: (spots: Record<string, Spot | null>) => void;
 }
 
 type Drag = { kind: "move"; ids: string[]; from: { x: number; y: number }; dx: number; dy: number; moved: boolean } | { kind: "box"; from: { x: number; y: number }; to: { x: number; y: number }; additive: boolean };
 
-export function StageView({ dancers, labels, shown, editable, selected, snapStep, showNames, onSelect, onDrop }: Props) {
+export function StageView({ dancers, labels, shown, editable, selected, snapStep, showNames, paths = [], flagged, onSelect, onDrop }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
 
@@ -124,6 +126,15 @@ export function StageView({ dancers, labels, shown, editable, selected, snapStep
       <text className="audience" x={0} y={DEPTH + 1.25}>AUDIENCE</text>
       <text className="upstage" x={0} y={-0.25}>BACK OF STAGE</text>
 
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M0 1 L9 5 L0 9z" fill="context-stroke" />
+        </marker>
+      </defs>
+      {paths.map((path) => (
+        <path key={path.id} className={`move-path${path.warn ? " warn" : ""}${selected.has(path.id) ? " selected" : ""}`} d={path.d} stroke={path.color} markerEnd="url(#arrow)" />
+      ))}
+
       {ordered.map((dancer) => {
         const at = shown.get(dancer.id);
         if (!at) return null;
@@ -134,7 +145,7 @@ export function StageView({ dancers, labels, shown, editable, selected, snapStep
         return (
           <g
             key={dancer.id}
-            className={`dancer${selected.has(dancer.id) ? " selected" : ""}${at.onstage ? "" : " offstage"}`}
+            className={`dancer${selected.has(dancer.id) ? " selected" : ""}${at.onstage ? "" : " offstage"}${flagged?.has(dancer.id) ? " flagged" : ""}`}
             transform={`translate(${x} ${DEPTH - y})`}
             onPointerDown={(e) => downOnDancer(e, dancer.id)}
           >
