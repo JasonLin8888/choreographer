@@ -1,0 +1,471 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "../components/Icon";
+import { engine } from "../lib/audio/engine";
+import { getAuthor, setAuthor } from "../lib/author";
+import { taggedIds } from "../lib/comments";
+import { timelineDuration } from "../lib/counts";
+import { buildScript, momentLabel } from "../lib/script";
+import { deleteFile, loadFile, saveFile } from "../lib/storage";
+import { useProject } from "../lib/store";
+import type { Comment, Mark, Take } from "../lib/types";
+import { clamp, formatPrecise, formatTime, relativeDate, uid } from "../lib/util";
+import { extensionFor, videoDuration } from "../lib/video";
+import { CommentCard, TagInput } from "./rehearsal/CommentCard";
+import { DrawingLayer, MARK_COLORS, pictureRect, type Rect, type Tool } from "./rehearsal/Drawing";
+import { LineUpControls, useLineUp } from "./video/LineUp";
+
+// Stage 6: rehearsal. Upload rehearsal videos, lined up with the music cut by their sound, and leave comments on exact
+// frames, like frame.io: each one can have a drawing on the frame (arrow, circle, freehand), tag dancers ("@Amy arms
+// higher"), get replies, and be checked off as fixed, so cleaning notes become a checklist. Every comment also shows the
+// count it lands on.
+
+const SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
+const TOOLS: { id: Tool; label: string; key: string }[] = [
+  { id: "arrow", label: "Arrow", key: "A" },
+  { id: "circle", label: "Circle", key: "O" },
+  { id: "pen", label: "Pen", key: "P" },
+];
+type Filter = "open" | "fixed" | "all";
+// Whether the browser says exactly which frame is on screen.
+const FRAME_CALLBACKS = typeof HTMLVideoElement !== "undefined" && "requestVideoFrameCallback" in HTMLVideoElement.prototype;
+
+export default function RehearsalStage({ onNext }: { onNext: () => void }) {
+  const project = useProject((s) => s.project)!;
+  const { commit } = useProject.getState();
+  const videos = useMemo(() => project.takes.filter((t) => t.kind === "rehearsal"), [project.takes]);
+  const [videoId, setVideoId] = useState<string | null>(videos[videos.length - 1]?.id ?? null);
+  const take = videos.find((t) => t.id === videoId) ?? null;
+  const blocks = useMemo(() => buildScript(project), [project.clips, project.sources, project.countsPerPhrase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cutLength = timelineDuration(project);
+  const [notice, setNotice] = useState<string | null>(null);
+  const { syncing, lineUp } = useLineUp(setNotice);
+  const [author, setAuthorState] = useState(getAuthor);
+  const me = author.trim() || "Choreographer";
+
+  useEffect(() => () => engine.pause(), []);
+
+  // ---- uploading ----
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [dropping, setDropping] = useState(false);
+  async function upload(files: FileList | File[] | null) {
+    for (const file of Array.from(files ?? [])) {
+      if (!file.type.startsWith("video/")) {
+        setNotice(`${file.name} isn't a video.`);
+        continue;
+      }
+      const id = uid("t_");
+      const fileKey = `take_${id}`;
+      await saveFile(fileKey, file);
+      const added: Take = { id, name: file.name.replace(/\.[^.]+$/, ""), fileKey, mime: file.type, duration: await videoDuration(file), start: 0, origin: "uploaded", kind: "rehearsal", synced: "unsynced", createdAt: Date.now() };
+      commit((p) => ({ ...p, takes: [...p.takes, added] }));
+      setVideoId(id);
+      if (useProject.getState().project!.clips.length) void lineUp(added, file);
+    }
+  }
+
+  function removeVideo(target: Take) {
+    const count = project.comments.filter((c) => c.takeId === target.id).length;
+    if (count && !window.confirm(`Delete ${target.name} and its ${count} comment${count > 1 ? "s" : ""}?`)) return;
+    void deleteFile(target.fileKey);
+    commit((p) => ({ ...p, takes: p.takes.filter((t) => t.id !== target.id), comments: p.comments.filter((c) => c.takeId !== target.id) }));
+    setVideoId(null);
+  }
+
+  // ---- the video ----
+  const video = useRef<HTMLVideoElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [url, setUrl] = useState<string | null>(null);
+  const [time, setTime] = useState(0); // the frame on screen (seconds into the video)
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [mirror, setMirror] = useState(false);
+  const [frame, setFrame] = useState(1 / 30); // one frame's length, measured while the video plays
+  const [size, setSize] = useState({ box: { width: 0, height: 0 }, video: { width: 16, height: 9 } });
+
+  useEffect(() => {
+    if (!take) return;
+    let made: string | null = null;
+    let cancelled = false;
+    void loadFile(take.fileKey).then((blob) => {
+      if (cancelled || !blob) return;
+      made = URL.createObjectURL(blob);
+      setUrl(made);
+    });
+    setTime(0);
+    setPlaying(false);
+    setFrame(1 / 30);
+    return () => {
+      cancelled = true;
+      if (made) URL.revokeObjectURL(made);
+      setUrl(null);
+    };
+  }, [take?.id, take?.fileKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Follow the exact frame on screen. Where the browser can say which frame is showing, use that, and measure the
+  // frame rate from it; otherwise read the clock every animation frame.
+  useEffect(() => {
+    const v = video.current;
+    if (!v || !url) return;
+    let cancelled = false;
+    if (FRAME_CALLBACKS) {
+      let last: { t: number; f: number } | null = null;
+      let shortest = Infinity;
+      let handle = 0;
+      const onFrame = (_: number, meta: VideoFrameCallbackMetadata) => {
+        if (cancelled) return;
+        setTime(meta.mediaTime);
+        if (last && !v.paused && meta.presentedFrames > last.f && meta.mediaTime > last.t) {
+          const each = (meta.mediaTime - last.t) / (meta.presentedFrames - last.f);
+          if (each > 1 / 130 && each < 1 / 10 && each < shortest - 1e-4) {
+            shortest = each;
+            setFrame(each);
+          }
+        }
+        last = { t: meta.mediaTime, f: meta.presentedFrames };
+        handle = v.requestVideoFrameCallback(onFrame);
+      };
+      handle = v.requestVideoFrameCallback(onFrame);
+      return () => {
+        cancelled = true;
+        v.cancelVideoFrameCallback(handle);
+      };
+    }
+    let handle = 0;
+    const loop = () => {
+      if (cancelled) return;
+      setTime(v.currentTime);
+      handle = requestAnimationFrame(loop);
+    };
+    handle = requestAnimationFrame(loop);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(handle);
+    };
+  }, [url]);
+
+  useEffect(() => {
+    if (!video.current) return;
+    video.current.playbackRate = speed;
+    video.current.preservesPitch = true;
+  }, [speed, url]);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setSize((s) => ({ ...s, box: { width: el.clientWidth, height: el.clientHeight } })));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [take?.id]);
+
+  const rect: Rect = pictureRect(size.box, size.video.width, size.video.height);
+  const length = take ? video.current?.duration || take.duration || 0 : 0;
+
+  // Seeking lands a hair after the frame's start, so the browser shows that frame and not the one before.
+  const seek = (t: number) => {
+    const v = video.current;
+    if (!v) return;
+    const target = clamp(t, 0, Math.max(0, length - frame / 2));
+    v.currentTime = target + Math.min(0.004, frame / 4);
+    setTime(target);
+  };
+  const step = (frames: number) => {
+    video.current?.pause();
+    seek(time + frames * frame);
+  };
+  const togglePlay = () => {
+    const v = video.current;
+    if (!v || draft) return;
+    if (v.paused) void v.play();
+    else v.pause();
+  };
+
+  // ---- comments ----
+  const [filter, setFilter] = useState<Filter>("open");
+  const [dancerFilter, setDancerFilter] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<{ text: string; marks: Mark[] } | null>(null);
+  const [tool, setTool] = useState<Tool | null>(null);
+  const [color, setColor] = useState(MARK_COLORS[0]);
+
+  const all = useMemo(() => project.comments.filter((c) => c.takeId === videoId).sort((a, b) => a.time - b.time || a.createdAt - b.createdAt), [project.comments, videoId]);
+  const shown = all.filter((c) => (filter === "all" || (filter === "fixed") === c.fixed) && (!dancerFilter || c.dancerIds.includes(dancerFilter)));
+  const openCount = all.filter((c) => !c.fixed).length;
+  const onFrame = (c: Comment) => Math.abs(c.time - time) < frame * 0.5;
+  const marks = draft ? draft.marks : playing ? [] : shown.filter(onFrame).flatMap((c) => c.marks);
+
+  const label = (t: number) => {
+    if (!take) return "";
+    const at = take.start + t;
+    return at >= 0 && at <= cutLength ? momentLabel(blocks, project.countsPerPhrase, at) : "";
+  };
+  const anchor = (t: number) => [formatPrecise(t), label(t)].filter(Boolean).join(" · ");
+
+  const startComment = () => {
+    if (!take || !url) return;
+    video.current?.pause();
+    setSelectedId(null);
+    setDraft((d) => d ?? { text: "", marks: [] });
+  };
+  const cancelComment = () => {
+    setDraft(null);
+    setTool(null);
+  };
+  const saveComment = () => {
+    if (!draft || !take || (!draft.text.trim() && !draft.marks.length)) return;
+    const now = Date.now();
+    const comment: Comment = { id: uid("c_"), takeId: take.id, time, text: draft.text.trim(), author: me, createdAt: now, updatedAt: now, marks: draft.marks, dancerIds: taggedIds(draft.text, project.dancers), fixed: false, replies: [] };
+    commit((p) => ({ ...p, comments: [...p.comments, comment] }));
+    if (filter === "fixed") setFilter("open");
+    setSelectedId(comment.id);
+    cancelComment();
+  };
+  const change = (id: string, fn: (c: Comment) => Comment) => commit((p) => ({ ...p, comments: p.comments.map((c) => (c.id === id ? fn(c) : c)) }));
+  const select = (c: Comment) => {
+    video.current?.pause();
+    seek(c.time);
+    setSelectedId(c.id);
+  };
+
+  // Keys: space plays, ←/→ step a frame (with shift, a second), C comments, M mirrors, A/O/P pick a drawing tool.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey || !take) return;
+      const key = e.key.toLowerCase();
+      if (e.key === " " && !el?.closest("button")) {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        const dir = e.key === "ArrowLeft" ? -1 : 1;
+        if (e.shiftKey) {
+          video.current?.pause();
+          seek(time + dir);
+        } else step(dir);
+      } else if (key === "c") {
+        e.preventDefault();
+        startComment();
+      } else if (key === "m") {
+        setMirror((m) => !m);
+      } else if (e.key === "Escape") {
+        if (tool) setTool(null);
+        else if (draft) cancelComment();
+      } else if (draft && TOOLS.some((t) => t.key.toLowerCase() === key)) {
+        const picked = TOOLS.find((t) => t.key.toLowerCase() === key)!.id;
+        setTool((t) => (t === picked ? null : picked));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // ---- the scrubber ----
+  const scrub = useRef<HTMLDivElement>(null);
+  const scrubTo = (e: React.PointerEvent) => {
+    const r = scrub.current!.getBoundingClientRect();
+    seek(((e.clientX - r.left) / r.width) * length);
+  };
+  const pct = (t: number) => `${length ? clamp(t / length, 0, 1) * 100 : 0}%`;
+  const ones = take && length ? blocks.filter((b) => b.number !== null).map((b) => ({ n: b.number!, t: b.start - take.start })).filter((b) => b.t >= 0 && b.t <= length) : [];
+
+  const where = label(time);
+
+  return (
+    <main
+      className={`stage rehearsal-stage${dropping ? " is-dropping" : ""}`}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
+      onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false); }}
+      onDrop={(e) => { e.preventDefault(); setDropping(false); void upload(e.dataTransfer.files); }}
+    >
+      <div className="rehearsal-body">
+        <aside className="takes-panel rh-videos" aria-label="Rehearsal videos">
+          <div className="takes-actions single">
+            <button className="btn btn-sm" onClick={() => fileInput.current?.click()}><Icon name="cloud" size={15} /> Upload videos</button>
+            <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
+          </div>
+          <h3 className="takes-title">Videos <span className="muted small">{videos.length}</span></h3>
+          <ul className="takes-list">
+            {[...videos].reverse().map((t) => {
+              const count = project.comments.filter((c) => c.takeId === t.id);
+              const open = count.filter((c) => !c.fixed).length;
+              return (
+                <li key={t.id} className={`take-row${t.id === videoId ? " selected" : ""}`} onClick={() => { if (t.id !== videoId) { setVideoId(t.id); setSelectedId(null); cancelComment(); } }}>
+                  <div className="take-head">
+                    <input
+                      className="take-name"
+                      defaultValue={t.name}
+                      key={t.name}
+                      aria-label="Video name"
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={(e) => e.target.value.trim() && e.target.value !== t.name && commit((p) => ({ ...p, takes: p.takes.map((x) => (x.id === t.id ? { ...x, name: e.target.value.trim() } : x)) }))}
+                      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                    />
+                    <span className="muted small">{formatTime(t.duration)}</span>
+                  </div>
+                  <p className="muted small">
+                    {relativeDate(t.createdAt)}
+                    {count.length > 0 && <> · {open ? `${open} to fix${count.length > open ? `, ${count.length - open} fixed` : ""}` : `all ${count.length} fixed`}</>}
+                  </p>
+                  {t.id === videoId && (
+                    <div className="take-details" onClick={(e) => e.stopPropagation()}>
+                      {project.clips.length > 0 && <LineUpControls take={t} blocks={blocks} syncing={syncing === t.id} onLineUp={() => void lineUp(t)} />}
+                      <div className="row">
+                        <a className="btn btn-sm" href={url ?? undefined} download={`${project.name} - ${t.name}.${extensionFor(t.mime)}`} aria-disabled={!url}><Icon name="download" size={15} /> Download</a>
+                        <button className="btn btn-sm btn-ghost btn-danger" onClick={() => removeVideo(t)}><Icon name="trash" size={14} /> Delete</button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {!videos.length && <p className="muted small takes-empty">Upload videos from rehearsal. Each one is lined up with the music cut by its sound, so every comment lands on a count.</p>}
+        </aside>
+
+        <section className="rh-main">
+          {take ? (
+            <>
+              <div ref={box} className={`rh-video${mirror ? " mirrored" : ""}${tool ? " drawing" : ""}`}>
+                {url && (
+                  <video
+                    ref={video}
+                    src={url}
+                    playsInline
+                    onLoadedMetadata={(e) => {
+                      const { videoWidth: width, videoHeight: height } = e.currentTarget;
+                      setSize((s) => ({ ...s, video: { width, height } }));
+                    }}
+                    onPlay={() => { setPlaying(true); setSelectedId(null); }}
+                    onPause={() => setPlaying(false)}
+                    onSeeked={(e) => !FRAME_CALLBACKS && setTime(e.currentTarget.currentTime)}
+                    onClick={togglePlay}
+                  />
+                )}
+                <DrawingLayer
+                  rect={rect}
+                  aspect={size.video.height / size.video.width || 9 / 16}
+                  marks={marks}
+                  mirrored={mirror}
+                  tool={draft ? tool : null}
+                  color={color}
+                  onAdd={(mark) => setDraft((d) => d && { ...d, marks: [...d.marks, mark] })}
+                />
+                {where && <span className="rh-where">{where}</span>}
+              </div>
+
+              <div className="rh-scrub" ref={scrub} onPointerDown={(e) => { if ((e.target as Element).closest(".rh-marker")) return; video.current?.pause(); scrub.current!.setPointerCapture(e.pointerId); scrubTo(e); }} onPointerMove={(e) => e.buttons === 1 && scrub.current!.hasPointerCapture(e.pointerId) && scrubTo(e)}>
+                <div className="rh-scrub-track"><div className="rh-scrub-fill" style={{ width: pct(time) }} /></div>
+                {ones.map((b) => <span key={b.n} className={`rh-tick${b.n % 4 === 1 ? " major" : ""}`} style={{ left: pct(b.t) }} title={`${project.countsPerPhrase}-count ${b.n}`}>{b.n % 4 === 1 ? b.n : ""}</span>)}
+                {all.map((c) => (
+                  <button key={c.id} className={`rh-marker${c.fixed ? " fixed" : ""}${c.id === selectedId ? " selected" : ""}`} style={{ left: pct(c.time) }} title={`${c.author}: ${c.text || "drawing"}`} onClick={() => select(c)} />
+                ))}
+                <span className="rh-head" style={{ left: pct(time) }} />
+              </div>
+
+              <div className="record-controls rh-controls">
+                <button className="play-btn" aria-label={playing ? "Pause" : "Play"} disabled={!!draft} onClick={togglePlay}><Icon name={playing ? "pause" : "play"} /></button>
+                <div className="seg" role="group" aria-label="Step">
+                  <button onClick={() => step(-1)} title="One frame back (←)">‹ frame</button>
+                  <button onClick={() => step(1)} title="One frame forward (→)">frame ›</button>
+                </div>
+                <span className="time">{formatPrecise(time)} / {formatTime(length)}</span>
+                <div className="seg" role="group" aria-label="Speed">
+                  <span className="seg-label">Speed</span>
+                  {SPEEDS.map((s) => <button key={s} aria-pressed={speed === s} onClick={() => setSpeed(s)}>{s === 1 ? "1×" : s}</button>)}
+                </div>
+                <button className={`toggle${mirror ? " toggle-on" : ""}`} aria-pressed={mirror} onClick={() => setMirror(!mirror)}>Mirror <kbd>M</kbd></button>
+                <span className="grow" />
+                <button className="btn btn-primary" onClick={startComment} disabled={!!draft || !url}><Icon name="note" size={16} /> Comment on this frame <kbd>C</kbd></button>
+              </div>
+            </>
+          ) : (
+            <button className="dropzone rh-drop" onClick={() => fileInput.current?.click()}>
+              <span className="dropzone-icon"><Icon name="cloud" size={30} /></span>
+              <strong>{videos.length ? "Pick a video on the left" : "Upload a rehearsal video"}</strong>
+              <span className="muted">Drop videos here or click to choose. Then pause on any frame to comment, draw on it, and tag dancers.</span>
+            </button>
+          )}
+          {notice && <p className="hint record-notice">{notice} <button className="link" onClick={() => setNotice(null)}>OK</button></p>}
+        </section>
+
+        <aside className="rh-comments" aria-label="Comments">
+          <div className="rh-comments-head">
+            <h3>Comments <span className="muted small">{openCount ? `${openCount} to fix` : all.length ? "all fixed" : ""}</span></h3>
+            <div className="row rh-filters">
+              <div className="seg" role="group" aria-label="Show">
+                {(["open", "fixed", "all"] as Filter[]).map((f) => <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{{ open: "To fix", fixed: "Fixed", all: "All" }[f]}</button>)}
+              </div>
+              {project.dancers.length > 0 && (
+                <select value={dancerFilter} onChange={(e) => setDancerFilter(e.target.value)} aria-label="Dancer">
+                  <option value="">Everyone</option>
+                  {project.dancers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              )}
+            </div>
+            <label className="rh-author muted small">Your name <input value={author} placeholder="Shown on comments" onChange={(e) => { setAuthorState(e.target.value); setAuthor(e.target.value); }} /></label>
+          </div>
+
+          {draft && take && (
+            <div className="comment-card comment-draft">
+              <p className="note-anchor">{anchor(time)}</p>
+              <TagInput
+                value={draft.text}
+                onChange={(text) => setDraft((d) => d && { ...d, text })}
+                dancers={project.dancers}
+                placeholder={project.dancers.length ? "What to fix? Type @ to tag a dancer" : "What to fix here?"}
+                autoFocus
+                rows={3}
+                onSubmit={saveComment}
+                onCancel={cancelComment}
+              />
+              <div className="draw-tools">
+                <span className="muted small">Draw</span>
+                <div className="seg" role="group" aria-label="Drawing tool">
+                  {TOOLS.map((t) => <button key={t.id} aria-pressed={tool === t.id} title={`${t.label} (${t.key})`} onClick={() => setTool(tool === t.id ? null : t.id)}>{t.label}</button>)}
+                </div>
+                {MARK_COLORS.map((c) => <button key={c} className={`swatch${color === c ? " on" : ""}`} style={{ background: c }} aria-label={`Color ${c}`} onClick={() => setColor(c)} />)}
+                {draft.marks.length > 0 && <button className="btn btn-sm btn-ghost" onClick={() => setDraft((d) => d && { ...d, marks: d.marks.slice(0, -1) })}><Icon name="undo" size={14} /> Undo</button>}
+              </div>
+              {tool && <p className="muted small">Drag on the video to draw. Use ← → to move to another frame.</p>}
+              <div className="note-editor-actions">
+                <span className="muted small">Enter to save · Esc to cancel</span>
+                <button className="btn btn-sm btn-ghost" onClick={cancelComment}>Cancel</button>
+                <button className="btn btn-sm btn-primary" disabled={!draft.text.trim() && !draft.marks.length} onClick={saveComment}>Comment</button>
+              </div>
+            </div>
+          )}
+
+          <div className="rh-comment-list">
+            {shown.map((c) => (
+              <CommentCard
+                key={c.id}
+                comment={c}
+                anchor={anchor(c.time)}
+                dancers={project.dancers}
+                author={me}
+                selected={c.id === selectedId}
+                now={playing ? time - c.time >= 0 && time - c.time < 2 : onFrame(c)}
+                onSelect={() => select(c)}
+                onToggleFixed={() => change(c.id, (x) => ({ ...x, fixed: !x.fixed, fixedBy: x.fixed ? undefined : me }))}
+                onEdit={(text) => change(c.id, (x) => ({ ...x, text, dancerIds: taggedIds([text, ...x.replies.map((r) => r.text)].join("\n"), project.dancers), updatedAt: Date.now() }))}
+                onDelete={() => { commit((p) => ({ ...p, comments: p.comments.filter((x) => x.id !== c.id) })); setSelectedId(null); }}
+                onReply={(text) => change(c.id, (x) => ({ ...x, replies: [...x.replies, { id: uid("r_"), text, author: me, createdAt: Date.now() }], dancerIds: [...new Set([...x.dancerIds, ...taggedIds(text, project.dancers)])] }))}
+                onDeleteReply={(id) => change(c.id, (x) => ({ ...x, replies: x.replies.filter((r) => r.id !== id) }))}
+              />
+            ))}
+            {take && !shown.length && !draft && (
+              <p className="muted small takes-empty">
+                {all.length ? (filter === "open" ? "Everything here is fixed." : "No comments match.") : "Pause on a frame and press C (or the Comment button) to leave a note. Draw on the frame, and type @ to tag a dancer."}
+              </p>
+            )}
+          </div>
+        </aside>
+      </div>
+
+      <footer className="cut-footer record-footer">
+        <span className="muted small">{take ? `${take.name}${where ? `: ${where}` : ""}` : ""}</span>
+        <button className="btn btn-primary" onClick={onNext}>Final edit <Icon name="arrow" /></button>
+      </footer>
+    </main>
+  );
+}

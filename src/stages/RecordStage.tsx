@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { usePlayhead } from "../components/Transport";
 import { engine } from "../lib/audio/engine";
 import { getAuthor } from "../lib/author";
-import { beatAt } from "../lib/blocking";
 import { timelineDuration } from "../lib/counts";
 import { buildScript, lineAt, momentLabel, songMomentAt } from "../lib/script";
 import { deleteFile, loadFile, saveFile } from "../lib/storage";
 import { useProject } from "../lib/store";
 import type { Note, Take } from "../lib/types";
 import { clamp, formatTime, relativeDate, uid } from "../lib/util";
-import { CONFIDENT, decodeVideoAudio, extensionFor, findOffset, recordingMime, videoDuration } from "../lib/video";
+import { extensionFor, recordingMime, videoDuration } from "../lib/video";
+import { LineUpControls, useLineUp } from "./video/LineUp";
 import { NoteEditor } from "./notes/NoteCard";
 import { Prompter } from "./record/Prompter";
 
@@ -66,8 +66,8 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
   const project = useProject((s) => s.project)!;
   const { commit } = useProject.getState();
   const { position, playing } = usePlayhead();
-  const [mode, setMode] = useState<"camera" | "watch">(project.takes.length ? "watch" : "camera");
-  const [takeId, setTakeId] = useState<string | null>(project.takes[project.takes.length - 1]?.id ?? null);
+  const [mode, setMode] = useState<"camera" | "watch">(project.takes.some((t) => t.kind !== "rehearsal") ? "watch" : "camera");
+  const [takeId, setTakeId] = useState<string | null>(project.takes.filter((t) => t.kind !== "rehearsal").pop()?.id ?? null);
   const [countdown, setCountdown] = useState(3);
   const [fromStart, setFromStart] = useState(false);
   const [withMic, setWithMic] = useState(false);
@@ -78,7 +78,8 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
   latest.current = project;
   const duration = timelineDuration(project);
   const blocks = useMemo(() => buildScript(project), [project.clips, project.sources, project.countsPerPhrase]); // eslint-disable-line react-hooks/exhaustive-deps
-  const take = project.takes.find((t) => t.id === takeId) ?? null;
+  const takes = useMemo(() => project.takes.filter((t) => t.kind !== "rehearsal"), [project.takes]);
+  const take = takes.find((t) => t.id === takeId) ?? null;
   const { stream: camera, error: cameraError } = useCamera(mode === "camera");
 
   useEffect(() => {
@@ -165,7 +166,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
     const id = uid("t_");
     const fileKey = `take_${id}`;
     await saveFile(fileKey, blob);
-    const count = latest.current.takes.length + 1;
+    const count = latest.current.takes.filter((t) => t.kind !== "rehearsal").length + 1;
     const newTake: Take = { id, name: `Take ${count}`, fileKey, mime: blob.type, duration: length, start: state.start, origin: "recorded", synced: "recorded", createdAt: Date.now() };
     commit((p) => ({ ...p, takes: [...p.takes, newTake] }));
     setTakeId(id);
@@ -180,28 +181,8 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
 
   // ---- uploading and lining up ----
   const fileInput = useRef<HTMLInputElement>(null);
-  const [syncing, setSyncing] = useState<string | null>(null);
 
-  const lineUp = useCallback(async (target: Take, blob?: Blob) => {
-    setSyncing(target.id);
-    setNotice(null);
-    try {
-      const file = blob ?? (await loadFile(target.fileKey));
-      if (!file) throw new Error("missing");
-      const [video, cut] = await Promise.all([decodeVideoAudio(file, engine.context()), engine.render(latest.current)]);
-      const { start, confidence } = findOffset(video, cut);
-      if (confidence < CONFIDENT) {
-        setNotice(`Couldn't find a clear match between ${target.name}'s sound and the music cut. Line it up by hand with the buttons.`);
-      } else {
-        commit((p) => ({ ...p, takes: p.takes.map((t) => (t.id === target.id ? { ...t, start, synced: "auto" } : t)) }));
-        setNotice(`Lined up ${target.name} by its sound. Check a count 1 while watching; if it's a count off, use −1 count or +1 count.`);
-      }
-    } catch {
-      setNotice(`Couldn't read ${target.name}'s sound to line it up. Line it up by hand with the buttons.`);
-    } finally {
-      setSyncing(null);
-    }
-  }, [commit]);
+  const { syncing, lineUp } = useLineUp(setNotice);
 
   async function upload(files: FileList | null) {
     for (const file of Array.from(files ?? [])) {
@@ -282,8 +263,6 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
     setDraft(null);
   }
 
-  const nudge = (delta: number) => take && commit((p) => ({ ...p, takes: p.takes.map((t) => (t.id === take.id ? { ...t, start: Math.round((t.start + delta) * 100) / 100, synced: "manual" } : t)) }));
-
   // Keys while watching: space plays, N/L add a note, M mirrors, arrows step 5 s.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -355,7 +334,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                 onClick={() => (video.current?.paused ? void video.current.play() : video.current?.pause())}
               />
             ) : (
-              <p className="video-empty">{project.takes.length ? "Pick a take on the right." : "No takes yet. Record one or upload a video."}</p>
+              <p className="video-empty">{takes.length ? "Pick a take on the right." : "No takes yet. Record one or upload a video."}</p>
             )}
             <Prompter
               project={project}
@@ -427,9 +406,9 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
             <button className="btn btn-sm" disabled={busy} onClick={() => fileInput.current?.click()}><Icon name="cloud" size={15} /> Upload video</button>
             <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
           </div>
-          <h3 className="takes-title">Takes <span className="muted small">{project.takes.length}</span></h3>
+          <h3 className="takes-title">Takes <span className="muted small">{takes.length}</span></h3>
           <ul className="takes-list">
-            {[...project.takes].reverse().map((t) => {
+            {[...takes].reverse().map((t) => {
               const noteCount = project.notes.filter((n) => n.takeId === t.id).length;
               return (
                 <li key={t.id} className={`take-row${t.id === takeId && mode === "watch" ? " selected" : ""}`} onClick={() => { if (!busy) { setTakeId(t.id); setMode("watch"); setDraft(null); } }}>
@@ -451,18 +430,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                   </p>
                   {t.id === takeId && mode === "watch" && (
                     <div className="take-details" onClick={(e) => e.stopPropagation()}>
-                      <p className="small">
-                        Starts at <strong>{momentLabel(blocks, project.countsPerPhrase, Math.max(0, t.start)) || formatTime(t.start)}</strong>
-                        <span className="muted"> ({syncing === t.id ? "lining up…" : { recorded: "recorded with the music", auto: "lined up by sound", manual: "lined up by hand", unsynced: "not lined up yet" }[t.synced]})</span>
-                      </p>
-                      <div className="row">
-                        <span className="muted small grow">Line up</span>
-                        <button className="btn btn-sm" onClick={() => nudge(-beatAt(project, Math.max(0, t.start)))} title="Move the video one count earlier against the music">−1 count</button>
-                        <button className="btn btn-sm" onClick={() => nudge(-0.1)}>−0.1</button>
-                        <button className="btn btn-sm" onClick={() => nudge(0.1)}>+0.1</button>
-                        <button className="btn btn-sm" onClick={() => nudge(beatAt(project, Math.max(0, t.start)))} title="Move the video one count later against the music">+1 count</button>
-                      </div>
-                      {t.origin === "uploaded" && <button className="btn btn-sm" disabled={syncing !== null} onClick={() => void lineUp(t)}>Line up by sound again</button>}
+                      <LineUpControls take={t} blocks={blocks} syncing={syncing === t.id} onLineUp={() => void lineUp(t)} />
                       <div className="row">
                         <a className="btn btn-sm" href={url ?? undefined} download={`${project.name} - ${t.name}.${extensionFor(t.mime)}`} aria-disabled={!url}><Icon name="download" size={15} /> Download</a>
                         <button className="btn btn-sm btn-ghost btn-danger" onClick={() => {
@@ -477,7 +445,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
               );
             })}
           </ul>
-          {!project.takes.length && <p className="muted small takes-empty">Takes you record or upload show up here. Notes you add while watching one are pinned to the count, so they also show up in Notes.</p>}
+          {!takes.length && <p className="muted small takes-empty">Takes you record or upload show up here. Notes you add while watching one are pinned to the count, so they also show up in Notes.</p>}
         </aside>
       </div>
 

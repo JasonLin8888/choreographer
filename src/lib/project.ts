@@ -23,12 +23,13 @@ export function newProject(name: string): Project {
     dancers: [],
     formations: [],
     takes: [],
+    comments: [],
   };
 }
 
 // Fill in fields added after a project was first saved.
 export function migrate(project: Project): Project {
-  return { ...project, notes: project.notes ?? [], dancers: project.dancers ?? [], formations: project.formations ?? [], takes: project.takes ?? [] };
+  return { ...project, notes: project.notes ?? [], dancers: project.dancers ?? [], formations: project.formations ?? [], takes: project.takes ?? [], comments: project.comments ?? [] };
 }
 
 export const totalSourceSeconds = (project: Project) => project.sources.reduce((sum, s) => sum + s.duration, 0);

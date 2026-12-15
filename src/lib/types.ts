@@ -96,6 +96,7 @@ export interface Project {
   dancers: Dancer[];
   formations: Formation[];
   takes: Take[];
+  comments: Comment[];
 }
 
 // A video of the dance: recorded in the app (with the music recorded straight from the app) or uploaded. `start` is
@@ -108,6 +109,7 @@ export interface Take {
   duration: number;
   start: number; // timeline seconds at the video's 0:00
   origin: "recorded" | "uploaded";
+  kind?: "rehearsal"; // a rehearsal video (stage 6); otherwise a take from Record
   synced: "recorded" | "auto" | "manual" | "unsynced";
   createdAt: number;
 }
@@ -141,3 +143,35 @@ export interface Formation {
 
 // The most audio a project can hold, so times always fit in m:ss (99:59).
 export const MAX_TOTAL_SECONDS = 99 * 60 + 59;
+
+// A drawing on a frame, in the video's own picture: x and y from 0 to 1 (left to right, top to bottom, unmirrored).
+// A pen line is all its points; an arrow goes from its first point to its second; a circle fills the box between them.
+export interface Mark {
+  tool: "pen" | "arrow" | "circle";
+  color: string;
+  points: [number, number][];
+}
+
+export interface Reply {
+  id: string;
+  text: string;
+  author: string;
+  createdAt: number;
+}
+
+// A rehearsal comment, pinned to one frame of a video (`time`, seconds into it), optionally with a drawing on that
+// frame. Its count comes from where the video is lined up with the music cut, so it's worked out when shown.
+export interface Comment {
+  id: string;
+  takeId: string;
+  time: number;
+  text: string;
+  author: string;
+  createdAt: number;
+  updatedAt: number;
+  marks: Mark[];
+  dancerIds: string[]; // dancers tagged with @Name
+  fixed: boolean;
+  fixedBy?: string;
+  replies: Reply[];
+}

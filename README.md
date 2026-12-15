@@ -49,7 +49,14 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - Watch takes mirrored or slowed (0.5×, 0.75×), with the same notes on screen, and press N or L to add a note on the count or lyric you're watching. Those notes are pinned to the song, so they show up in Notes too (marked with the take's name).
    - Rename, download (MP4 where the browser can record it), or delete takes.
 
-The other stages (rehearsal, final edit) are next.
+8. **Rehearsal** (core):
+   - Upload rehearsal videos (button or drag and drop). Each is lined up with the music cut by its sound, like Record's uploads, so the video always shows which 8-count and count you're on.
+   - Comment on an exact frame: pause, step frame by frame (← →, Shift for a second), and press C. Draw on the frame with an arrow, circle, or pen in five colors; the drawing shows again whenever you land on that frame, and follows mirror view.
+   - Type @ to tag dancers from Blocking ("@Amy Chen arms higher"), and filter comments by dancer.
+   - Replies, and a Fix check on each comment, so cleaning notes become a checklist: "To fix", "Fixed", or all.
+   - Markers on the scrubber show every comment (red to fix, green fixed), with the counts' 8-count marks underneath. Speeds 0.5–0.9× and 1×.
+
+The other stages (final edit, and pose tracking for cleaning) are next.
 
 ## Code map
 
@@ -67,6 +74,7 @@ The other stages (rehearsal, final edit) are next.
 | `src/lib/blocking.ts` | The stage, dancer labels, formations in time, and where every dancer is at any moment |
 | `src/lib/paths.ts` | Path planning between formations, the transition check, and least-walking spot assignment |
 | `src/lib/video.ts` | Recording format, video length, and lining videos up with the music by sound |
+| `src/lib/comments.ts` | Tagging dancers in rehearsal comments (@Name) |
 | `src/lib/author.ts` | The name shown on notes (kept in this browser) |
-| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/`, notes in `NotesStage.tsx` and `notes/`, blocking in `BlockingStage.tsx` and `blocking/`, recording in `RecordStage.tsx` and `record/` |
-| `src/dev.ts` | Dev only: `__choreo.addTestSong(bpm, seconds, name, accents)` in the console makes a click-track song (accents: an irregular pattern, for testing lining videos up) |
+| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/`, notes in `NotesStage.tsx` and `notes/`, blocking in `BlockingStage.tsx` and `blocking/`, recording in `RecordStage.tsx` and `record/`, rehearsal in `RehearsalStage.tsx` and `rehearsal/`; `video/` is shared by Record and Rehearsal (lining videos up) |
+| `src/dev.ts` | Dev only: `__choreo.addTestSong(bpm, seconds, name, accents)` in the console makes a click-track song (accents: an irregular pattern, for testing lining videos up); `__choreo.makeTestVideo(seconds, from)` makes a video with the cut's sound from `from` seconds in, for testing uploads |

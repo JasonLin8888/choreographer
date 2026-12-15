@@ -12,6 +12,7 @@ import ComingSoon from "../stages/ComingSoon";
 import NotesStage from "../stages/NotesStage";
 import BlockingStage from "../stages/BlockingStage";
 import RecordStage from "../stages/RecordStage";
+import RehearsalStage from "../stages/RehearsalStage";
 
 // A project open at a stage: the header with the stage tabs, and the stage itself.
 export default function ProjectScreen({ id, stage }: { id: string; stage?: StageId }) {
@@ -98,6 +99,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
         : current === "notes" ? <NotesStage onNext={() => setStage("record")} onEditCut={() => setStage("cut")} />
         : current === "record" ? <RecordStage onNext={() => setStage("blocking")} onEditCut={() => setStage("cut")} />
         : current === "blocking" ? <BlockingStage onNext={() => setStage("rehearsal")} onEditCut={() => setStage("cut")} />
+        : current === "rehearsal" ? <RehearsalStage onNext={() => setStage("final")} />
         : <ComingSoon stage={current} />}
     </div>
   );

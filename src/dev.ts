@@ -6,6 +6,7 @@ import { useProject } from "./lib/store";
 // project, so the cut can be tried without real music. In the console: __choreo.addTestSong(100, 40, "Test A")
 // With accents, some beats also get a snare-like hit in a fixed pseudo-random pattern, so the song isn't perfectly
 // regular (needed to test lining videos up by sound, which can't tell identical beats apart).
+// __choreo.makeTestVideo(12, 3) makes a video with the cut's sound from 3 s in, for Record's and Rehearsal's uploads.
 async function makeSong(bpm: number, seconds: number, firstBeat = 0.5, accents = false) {
   const rate = 44100;
   const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate);
@@ -47,4 +48,49 @@ async function addTestSong(bpm = 100, seconds = 40, name = `Test ${bpm} BPM`, ac
   return result.sources.map((s) => ({ name: s.name, bpm: s.bpm, count1: s.count1 }));
 }
 
-(window as unknown as { __choreo: unknown }).__choreo = { addTestSong, store: useProject, engine };
+// A test "rehearsal video": a moving dot and a clock, with the music cut's sound from `from` seconds in, recorded in
+// real time (so it takes `seconds` to make). Upload it with the stage's file input to test lining up and comments.
+async function makeTestVideo(seconds = 12, from = 3) {
+  const { project } = useProject.getState();
+  if (!project?.clips.length) throw new Error("Put music on the timeline first");
+  const cut = await engine.render(project);
+  const ctx = new AudioContext();
+  const dest = ctx.createMediaStreamDestination();
+  const src = ctx.createBufferSource();
+  src.buffer = cut;
+  src.connect(dest);
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 360;
+  const g = canvas.getContext("2d")!;
+  const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  const mime = MediaRecorder.isTypeSupported("video/mp4") ? "video/mp4" : "video/webm";
+  const rec = new MediaRecorder(stream, { mimeType: mime });
+  const chunks: Blob[] = [];
+  rec.ondataavailable = (e) => chunks.push(e.data);
+  const t0 = performance.now();
+  const timer = window.setInterval(() => {
+    const t = (performance.now() - t0) / 1000;
+    g.fillStyle = "#223";
+    g.fillRect(0, 0, 640, 360);
+    g.fillStyle = "#f2b84b";
+    g.beginPath();
+    g.arc(320 + 200 * Math.sin(t * 2), 180, 30, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "#fff";
+    g.font = "28px sans-serif";
+    g.fillText(t.toFixed(2), 20, 40);
+  }, 1000 / 30);
+  rec.start();
+  src.start(0, from);
+  await new Promise((r) => setTimeout(r, seconds * 1000));
+  const stopped = new Promise((r) => (rec.onstop = r));
+  rec.stop();
+  await stopped;
+  clearInterval(timer);
+  src.stop();
+  void ctx.close();
+  return new File(chunks, `Test rehearsal.${mime.endsWith("mp4") ? "mp4" : "webm"}`, { type: mime });
+}
+
+(window as unknown as { __choreo: unknown }).__choreo = { addTestSong, makeTestVideo, store: useProject, engine };
