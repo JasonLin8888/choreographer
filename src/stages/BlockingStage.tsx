@@ -9,9 +9,10 @@ import { buildScript, momentLabel, snapToCount, songMomentAt } from "../lib/scri
 import { useProject } from "../lib/store";
 import type { Dancer, Formation, Project, Spot } from "../lib/types";
 import { formatTime, relativeDate, uid } from "../lib/util";
-import { lastEditOf, useSync } from "../lib/cloud";
+import { canEdit, lastEditOf, useSync } from "../lib/cloud";
 import { DancersPanel } from "./blocking/DancersPanel";
 import { FormationBar } from "./blocking/FormationBar";
+import { FormationVersions } from "./blocking/FormationVersions";
 import { StageView } from "./blocking/StageView";
 import { usePlans } from "./blocking/usePlans";
 
@@ -274,12 +275,13 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
                 <LastEdited id={target.formation.id} />
               </dl>
               {!playing && Math.abs(position - target.time) > 0.05 && (
-                <button className="btn btn-sm" onClick={() => {
+                <button className="btn btn-sm" title="Set this formation on the count where the playhead is, instead of where it is now" onClick={() => {
                   const time = snapToCount(blocks, position, onCountOne);
                   const moment = songMomentAt(project, time + 1e-3);
                   if (moment) commit((p) => updateFormation(p, target.formation.id, (f) => ({ ...f, ...moment })));
-                }}>Move it to the playhead</button>
+                }}>Move it to {momentLabel(blocks, n, snapToCount(blocks, position, onCountOne))}</button>
               )}
+              <FormationVersions formation={target.formation} canRestore={!project.share || canEdit(project.share.role)} />
 
               {targetIndex > 0 && (
                 <section className="panel-section">
@@ -410,8 +412,8 @@ function LastEdited({ id }: { id: string }) {
   if (!edit) return null;
   return (
     <>
-      <dt>Edited</dt>
-      <dd>by {edit.by.name} <span className="muted small">{relativeDate(edit.at)}</span></dd>
+      <dt>Edited by</dt>
+      <dd>{edit.by.name} <span className="muted small">{relativeDate(edit.at)}</span></dd>
     </>
   );
 }

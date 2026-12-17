@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSync } from "../lib/cloud";
+import { canEdit, useSync } from "../lib/cloud";
+import { useProject } from "../lib/store";
+import type { Formation } from "../lib/types";
+import { restoreFormation } from "../stages/blocking/FormationVersions";
 import { relativeDate } from "../lib/util";
 import { Avatar } from "../stages/notes/NoteCard";
 import { Icon } from "./Icon";
@@ -25,6 +28,10 @@ function HistoryPanel({ onClose }: { onClose: () => void }) {
   const [who, setWho] = useState("");
   const people = useMemo(() => [...new Map(history.map((e) => [e.by.email, e.by.name])).entries()], [history]);
   const shown = who ? history.filter((e) => e.by.email === who) : history;
+  const share = useProject((s) => s.project?.share);
+  const canRestore = !share || canEdit(share.role);
+  // Formations this change touched that the entry saved as they were before, to put back.
+  const restorable = (before: Record<string, string> | undefined, ids: string[]) => ids.filter((id) => before?.[id]).map((id) => JSON.parse(before![id]) as Formation);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -51,7 +58,19 @@ function HistoryPanel({ onClose }: { onClose: () => void }) {
             <div>
               <p className="small"><strong>{e.by.name}</strong> <span className="muted">{relativeDate(e.at)}</span></p>
               <ul>
-                {e.changes.map((c, i) => <li key={i} className="small">{c.text}</li>)}
+                {e.changes.map((c, i) => {
+                  const old = canRestore ? restorable(e.before, c.ids) : [];
+                  return (
+                    <li key={i} className="small">
+                      {c.text}
+                      {old.length > 0 && (
+                        <button className="link small history-restore" title="Put the formation back as it was before this change" onClick={() => useProject.getState().commit((p) => old.reduce(restoreFormation, p))}>
+                          Restore
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           </li>

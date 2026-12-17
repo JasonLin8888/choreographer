@@ -96,6 +96,16 @@ export function describeChanges(before: Part, after: Part): Change[] {
   return out;
 }
 
+// Formations as they were before an edit (by id, as JSON), for the ones it changed or deleted, so an earlier version
+// can be brought back from the history.
+export function formationsBefore(before: Part, after: Part): Record<string, string> {
+  const out: Record<string, string> = {};
+  const { removed, changed } = compare(before.formations, after.formations);
+  for (const f of removed) out[f.id] = JSON.stringify(f);
+  for (const [a] of changed) out[a.id] = JSON.stringify(a);
+  return out;
+}
+
 // Merge new changes into an entry's list: the same sentence again (dragging a dancer twice) isn't repeated.
 export function mergeChanges(into: Change[], more: Change[]): Change[] {
   const out = [...into];

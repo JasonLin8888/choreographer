@@ -4,7 +4,7 @@ import {
   type Firestore, type Unsubscribe,
 } from "firebase/firestore";
 import { create } from "zustand";
-import { describeChanges, mergeChanges, type Change } from "./changes";
+import { describeChanges, formationsBefore, mergeChanges, type Change } from "./changes";
 import { firebaseApp, firebaseConfigured } from "./firebase";
 import { getToken, useGoogle } from "./google/auth";
 import { saveProject } from "./storage";
@@ -54,6 +54,8 @@ export interface HistoryEntry {
   by: { email: string; name: string };
   at: number;
   changes: Change[];
+  // Formations as they were before this entry's first change to each (id → JSON), to bring an earlier version back.
+  before?: Record<string, string>;
 }
 
 export interface AccessRequest {
@@ -354,11 +356,16 @@ export function startSync(id: string) {
   let entry: HistoryEntry | null = null; // this browser's latest history entry, which new edits join for a while
 
   // Note who changed what. Edits within two minutes of the last ones join the same entry.
-  function record(changes: Change[]) {
+  function record(changes: Change[], before: Record<string, string>, formations: Project["formations"] = []) {
     if (!changes.length || !me) return;
     const now = Date.now();
-    if (entry && now - entry.at < 2 * 60_000) entry = { ...entry, at: now, changes: mergeChanges(entry.changes, changes) };
-    else entry = { id: uid("h_"), by: { email: me.email, name: me.name }, at: now, changes: mergeChanges([], changes) };
+    // A formation put back as this entry saved it (restored, or dragged back) starts a new entry, so the version it
+    // left is kept too.
+    const saved = entry?.before ?? {};
+    const reverted = formations.some((f) => saved[f.id] && f.id in before && stable(JSON.parse(saved[f.id])) === stable(f));
+    // A formation edited again in the same entry keeps its first "before": the entry's version is the one before it all.
+    if (entry && now - entry.at < 2 * 60_000 && !reverted) entry = { ...entry, at: now, changes: mergeChanges(entry.changes, changes), before: { ...before, ...entry.before } };
+    else entry = { id: uid("h_"), by: { email: me.email, name: me.name }, at: now, changes: mergeChanges([], changes), before };
     const { id: entryId, ...data } = entry;
     void setDoc(doc(db, "dances", id, "history", entryId), data).catch((e) => console.warn("Groovy: couldn't save the history", e));
   }
@@ -388,9 +395,14 @@ export function startSync(id: string) {
     const writes: Promise<unknown>[] = [];
     if (canEdit(role)) {
       const changes: Change[] = [];
+      let before: Record<string, string> = {};
       const m = stable(main(p));
       if (m !== synced.main) {
-        if (synced.main) changes.push(...describeChanges(JSON.parse(synced.main), main(p)));
+        if (synced.main) {
+          const old = JSON.parse(synced.main) as Project;
+          changes.push(...describeChanges(old, main(p)));
+          before = formationsBefore(old, p);
+        }
         synced.main = m;
         rev += 1;
         writes.push(updateDoc(doc(db, "dances", id), { project: m, name: p.name, rev, client: CLIENT, updatedBy: { email: me.email, name: me.name }, updatedAt: serverTimestamp() }));
@@ -407,7 +419,7 @@ export function startSync(id: string) {
         synced.final = f;
         writes.push(setDoc(doc(db, "dances", id, "parts", "final"), { json: f }));
       }
-      record(changes);
+      record(changes, before, p.formations);
     }
     if (canComment(role) && loaded.comments) {
       const people = dance.people;

@@ -738,3 +738,13 @@ video { dynamic-range-limit: standard; filter: contrast(1.001); }
 .history-entry p { margin: 0 0 2px; }
 .history-entry ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; }
 .history-entry ul li { color: var(--ink); }
+
+/* Earlier versions of a formation (Blocking), from the history */
+.formation-versions .link { display: inline-flex; align-items: center; gap: 6px; }
+.formation-versions ol { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.formation-versions .version { display: grid; grid-template-columns: 72px 1fr; gap: 10px; align-items: start; }
+.formation-versions .version .btn { margin-top: 6px; }
+.formation-thumb { width: 72px; display: block; }
+.formation-thumb-floor { fill: var(--panel-2); stroke: var(--line-2); stroke-width: 0.12; }
+.formation-versions .version.current .formation-thumb-floor { stroke: var(--accent); stroke-width: 0.2; }
+.history-entry .history-restore { margin-left: 6px; }
