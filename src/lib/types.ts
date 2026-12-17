@@ -105,7 +105,7 @@ export interface Project {
 
 // Who can do what in a shared dance. owner: the choreographer who shared it. co: a co-choreographer (edits everything).
 // assistant: an assistant choreographer (comments now; suggests changes for the owner to approve, later). dancer: sees
-// the stages the owner allows and comments (replies only to comments that tag them). viewer: sees, doesn't comment.
+// the stages the owner allows, comments and replies. viewer: sees, doesn't comment.
 export type Role = "owner" | "co" | "assistant" | "dancer" | "viewer";
 
 export interface ShareInfo {

@@ -9,7 +9,7 @@ import { addVideos, hideFromApp, newVideos, saveToDrive } from "../lib/driveSync
 import type { DriveFile } from "../lib/google/drive";
 import { DrivePicker } from "./rehearsal/DrivePicker";
 import { useGoogle } from "../lib/google/auth";
-import { canComment, canEdit, useSync } from "../lib/cloud";
+import { canComment, canEdit } from "../lib/cloud";
 import { dropLocalCopy, getMedia, hasLocalCopy } from "../lib/media";
 import { buildScript, momentLabel } from "../lib/script";
 import { deleteFile } from "../lib/storage";
@@ -72,14 +72,12 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   const me = share ? googleUser?.name ?? "Me" : author.trim() || "Choreographer";
   const editor = canEdit(share?.role);
   const commenter = canComment(share?.role) && (!share || Boolean(myEmail));
-  const team = editor || share?.role === "assistant";
-  const myDancer = useSync((s) => (myEmail ? s.people[myEmail]?.dancerId : undefined));
   const may = (c: Comment) => {
     const mine = !share || c.authorEmail === myEmail;
     return {
       fix: editor,
       change: editor || (commenter && mine),
-      reply: commenter && (team || mine || Boolean(myDancer && c.dancerIds.includes(myDancer))),
+      reply: commenter, // dancers reply to any comment: they give each other feedback too
       deleteReply: (r: Reply) => editor || (Boolean(myEmail) && r.authorEmail === myEmail),
     };
   };

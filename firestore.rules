@@ -4,7 +4,7 @@ rules_version = '2';
 // Firestore Database > Rules > Publish.
 //
 // Roles: the owner shares the dance; people are invited by email as co (co-choreographer: edits everything),
-// assistant (comments; suggestions later), dancer (comments, replies only where tagged), or viewer. "Anyone with the
+// assistant (comments; suggestions later), dancer (comments and replies), or viewer. "Anyone with the
 // link" makes everyone else signed in a viewer or a commenter (like a dancer).
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -67,11 +67,10 @@ service cloud.firestore {
         allow delete: if isEditor(role(id)) || (signedIn() && resource.data.authorEmail == me());
       }
 
-      // Replies: anyone on the team; a dancer only on comments that tag them (or that they wrote).
+      // Replies: anyone who can comment, on any comment (dancers give each other feedback too).
       match /replies/{reply} {
         allow read: if role(id) != 'none';
-        allow create: if signedIn() && request.resource.data.authorEmail == me()
-          && (isTeam(role(id)) || (canComment(role(id)) && mayReply(id, request.resource.data.commentId)));
+        allow create: if signedIn() && request.resource.data.authorEmail == me() && canComment(role(id));
         allow update: if signedIn() && resource.data.authorEmail == me() && request.resource.data.authorEmail == me();
         allow delete: if isEditor(role(id)) || (signedIn() && resource.data.authorEmail == me());
       }
@@ -82,11 +81,6 @@ service cloud.firestore {
         allow read: if signedIn() && (user == request.auth.uid || role(id) == 'owner');
         allow delete: if signedIn() && (user == request.auth.uid || role(id) == 'owner');
       }
-    }
-
-    function mayReply(id, commentId) {
-      let c = get(/databases/$(database)/documents/dances/$(id)/comments/$(commentId)).data;
-      return c.authorEmail == me() || me() in c.taggedEmails || c.everyone == true;
     }
   }
 }

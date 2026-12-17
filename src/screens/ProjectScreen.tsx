@@ -197,7 +197,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
       {project.share && !editor && (
         <div className="share-banner">
           <Icon name="eye" size={15} />
-          <span>Shared by {project.share.owner}. You're {role === "assistant" ? "an assistant choreographer: you can comment (suggesting changes is coming soon)" : role === "dancer" ? "a dancer: you can comment, and reply to comments that tag you" : "a viewer: you can look, not change anything"}.</span>
+          <span>Shared by {project.share.owner}. You're {role === "assistant" ? "an assistant choreographer: you can comment (suggesting changes is coming soon)" : role === "dancer" ? "a dancer: you can comment and reply" : "a viewer: you can look, not change anything"}.</span>
         </div>
       )}
       {project.share && sync.error && <div className="share-banner is-error"><span>{sync.error}</span></div>}

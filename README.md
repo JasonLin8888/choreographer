@@ -73,7 +73,7 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
 
 12. **Sharing** (part 2a), like Google Docs:
    - A shared dance's songs are saved to its Drive folder on their own, so everyone can hear the music; a banner says when they can't be yet.
-   - The Share button puts the dance in Firebase. It starts private: invite people by email as co-choreographer (edits everything), assistant choreographer (comments; suggestions later), dancer (comments, and replies to comments that tag them; matched to their name in the cast), or viewer. Or let anyone with the link view or comment.
+   - The Share button puts the dance in Firebase. It starts private: invite people by email as co-choreographer (edits everything), assistant choreographer (comments; suggestions later), dancer (comments and replies; matched to their name in the cast), or viewer. Or let anyone with the link view or comment.
    - Someone who opens the link without access can request it; the owner lets them in from the Share screen. Dances shared with you are listed on the home screen.
    - The owner picks which stages dancers and viewers can open. Notes and the final edit are stored apart, so hiding them really hides them.
    - Edits, comments and replies show up for everyone live. Each browser keeps its own copy, so it works offline and catches up later. Firestore's rules (`firestore.rules`, pasted into the Firebase console) enforce who may do what.

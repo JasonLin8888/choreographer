@@ -566,7 +566,7 @@ function guardFor(role: Role, email: string) {
       const old = before.comments.find((x) => x.id === c.id);
       if (!old) return c.authorEmail === email ? [{ ...c, fixed: false }] : []; // a new comment of their own
       if (old.authorEmail === email) return [{ ...c, fixed: old.fixed, fixedBy: old.fixedBy }]; // their own, but not "fixed"
-      // Someone else's comment: only new replies of their own (the rules check they're tagged).
+      // Someone else's comment: only new replies of their own (the rules check they may comment).
       const added = c.replies.filter((r) => !old.replies.some((x) => x.id === r.id) && r.authorEmail === email);
       const kept = old.replies.filter((r) => r.authorEmail !== email || c.replies.some((x) => x.id === r.id));
       return [{ ...old, replies: [...kept, ...added] }];
