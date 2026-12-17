@@ -300,10 +300,13 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
   return (
     <main className="stage notes-stage">
       <div className="toolbar">
-        <label className="name-field">
-          <span className="seg-label">Your name</span>
-          <input value={author} placeholder="Shown on your notes" onChange={(e) => { setAuthorState(e.target.value); setAuthor(e.target.value); }} />
-        </label>
+        {/* In a shared dance, notes carry the Google account's name instead. */}
+        {!project.share && (
+          <label className="name-field">
+            <span className="seg-label">Your name</span>
+            <input value={author} placeholder="Shown on your notes" onChange={(e) => { setAuthorState(e.target.value); setAuthor(e.target.value); }} />
+          </label>
+        )}
         <button className="btn btn-sm" onClick={() => addNote("count", engine.position())} title="Add a note on the count at the playhead (N)"><Icon name="note" size={15} /> Note on count <kbd>N</kbd></button>
         <button className="btn btn-sm" onClick={() => { const b = blockAt(blocks, engine.position()); const l = b && lineAt(b.lines, engine.position()); addNote(l ? "lyric" : "count", l ? l.time : engine.position()); }} title="Add a note on the lyric being sung (L)"><Icon name="note" size={15} /> Note on lyric <kbd>L</kbd></button>
         <div className="seg" role="group" aria-label="Count in">
@@ -343,7 +346,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
               notes={notesByBlock.get(block.key) ?? NO_NOTES}
               draft={draftBlock === block ? draft : null}
               editingId={editingId}
-              author={author.trim() || "Choreographer"}
+              author={project.share ? authorFor(true) : author.trim() || "Choreographer"}
               showSong={i === 0 || blocks[i - 1].clip.sourceId !== block.clip.sourceId}
               actions={actions}
             />
