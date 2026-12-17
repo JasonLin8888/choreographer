@@ -53,6 +53,10 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
     const folder = take?.folder ?? "";
     setOpenFolders((open) => (open.has(folder) ? open : new Set(open).add(folder)));
   }, [take?.folder]);
+  // When the first videos arrive (say, from Drive after linking), open the newest folder.
+  useEffect(() => {
+    if (groups.length && !groups.some((g) => openFolders.has(g.folder))) setOpenFolders((open) => new Set(open).add(groups[0].folder));
+  }, [groups]); // eslint-disable-line react-hooks/exhaustive-deps
   const blocks = useMemo(() => buildScript(project), [project.clips, project.sources, project.countsPerPhrase]); // eslint-disable-line react-hooks/exhaustive-deps
   const cutLength = timelineDuration(project);
   const [notice, setNotice] = useState<string | null>(null);
