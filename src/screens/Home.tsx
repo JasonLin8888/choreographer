@@ -31,10 +31,11 @@ export default function Home() {
   return (
     <main className="home">
       <header className="home-header">
-        <div className="brand"><img src="/icon.svg" alt="" /> Choreographer</div>
+        <div className="brand"><img src="/icon.svg" alt="" /> Groovy</div>
       </header>
 
       <section className="home-hero">
+        <p className="home-tagline">Get groovy.</p>
         <h1>From the music cut<br />to the final recording.</h1>
         <p>Cut your music on the counts, build the choreography on top of it, then teach, block, and clean it, all in one place.</p>
         {naming ? (

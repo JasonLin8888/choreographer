@@ -24,12 +24,20 @@ export function newProject(name: string): Project {
     formations: [],
     takes: [],
     comments: [],
+    edit: null,
+    drive: null,
   };
 }
 
 // Fill in fields added after a project was first saved.
 export function migrate(project: Project): Project {
-  return { ...project, notes: project.notes ?? [], dancers: project.dancers ?? [], formations: project.formations ?? [], takes: project.takes ?? [], comments: project.comments ?? [] };
+  // Drive videos used to carry their folder in their name ("Rehearsal Videos / 10/24 / IMG_4873").
+  const takes = (project.takes ?? []).map((t) => {
+    if (!t.driveId || t.folder !== undefined || !t.name.includes(" / ")) return t;
+    const at = t.name.lastIndexOf(" / ");
+    return { ...t, folder: t.name.slice(0, at), name: t.name.slice(at + 3) };
+  });
+  return { ...project, notes: project.notes ?? [], dancers: project.dancers ?? [], formations: project.formations ?? [], takes, comments: project.comments ?? [], edit: project.edit ?? null, drive: project.drive ?? null };
 }
 
 export const totalSourceSeconds = (project: Project) => project.sources.reduce((sum, s) => sum + s.duration, 0);

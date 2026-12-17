@@ -1,6 +1,6 @@
-# Choreographer
+# Groovy
 
-Software for a choreographer's whole process, from the music cut to the final recording. My final project for TDM 155AI (Fall 2026). *Choreographer* is a working title.
+*Get groovy.* Software for a choreographer's whole process, from the music cut to the final recording. My final project for TDM 155AI (Fall 2026). (Internal names, like the repository and the browser's saved data, still say "choreographer".)
 
 ## Run it
 
@@ -9,7 +9,7 @@ pnpm install
 pnpm dev
 ```
 
-Then open the address it prints. Everything is saved in your browser (IndexedDB): no account, no server.
+Then open the address it prints. Everything is saved in your browser (IndexedDB): no server. Google sign-in (for Drive) and Firebase need settings in `.env.local` (see `.env.example`): the OAuth client's ID and secret, a cookie key, and the Firebase web app's config. Without them, everything else works. `pnpm dev` also runs the sign-in server (`api/auth/`), which on Vercel runs as serverless functions.
 
 ## What works so far
 
@@ -56,7 +56,22 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - Replies, and a Fix check on each comment, so cleaning notes become a checklist: "To fix", "Fixed", or all.
    - Markers on the scrubber show every comment (red to fix, green fixed), with the counts' 8-count marks underneath. Speeds 0.5–0.9× and 1×.
 
-The other stages (final edit, and pose tracking for cleaning) are next.
+9. **Final edit** (core):
+   - Upload the final recording (or pick any take or rehearsal video). Its phone sound is swapped for the clean music cut, lined up by sound automatically.
+   - Trim and cut: split (S) where the dancers stopped, click the stop and cut it out (⌫), drag a part's ends, or trim to the playhead (I / O). The strip shows the whole video as pictures, with gold lines where each 8-count starts in the music; cut-out stretches can be put back. Playing skips what's cut out.
+   - If the dancers restarted the music, each part can be lined up with the music on its own (by sound, or a count or 0.1 s at a time).
+   - Color looks (Bright, Warm stage, Cool, Vivid, Moody, Soft, Black & white) and sliders for brightness, contrast, color and warmth; hold a button to see before.
+   - Export an MP4 (720p, 1080p, or the original size), made in the browser by ffmpeg.wasm. Its 31 MB engine comes with the app and loads on the first export.
+
+10. **Google Drive** (sharing, part 1):
+   - Sign in with Google (the Drive button at the top). A small sign-in server keeps you signed in until you sign out and quietly renews Drive access every hour.
+   - Then link a dance to the troupe's Drive folder by pasting its link. Linking adds nothing to the folder.
+   - Rehearsal adds the folder's new videos on its own, including those in folders inside it (refresh to check again), and lists them grouped by folder, newest first. Each one downloads when it's opened, with a progress bar, and is lined up with the music the first time; a line-up by sound is only kept when the sounds really match.
+   - The app's own files (songs saved with "Save to Drive", videos uploaded in the app, final exports) go into a "Groovy" folder inside the linked folder, so they stay apart from the troupe's videos. If Drive doesn't let you add files to the folder, the app saves into a folder of its own in your Drive.
+   - Downloaded videos are kept in the browser; "Free space on this computer" drops the copy (it downloads again when opened). Removing a Drive video takes it out of the app but leaves it in Drive.
+11. **Show only** (Rehearsal): pick a dancer to see only the comments that tag them, and a small stage map of the formation at the video's count, with that dancer picked out and everyone else grayed. Click a dancer on the map to pick them.
+
+Next: Firebase for the shared dance and live comments (roles: dancers comment and reply when tagged; only the choreographer marks fixed), named groups and @everyone, and hosting on Vercel. Then pose tracking (MediaPipe) for comparing dancers to a reference video in Rehearsal, and drawn effects that follow dancers in the final edit.
 
 ## Code map
 
@@ -75,6 +90,15 @@ The other stages (final edit, and pose tracking for cleaning) are next.
 | `src/lib/paths.ts` | Path planning between formations, the transition check, and least-walking spot assignment |
 | `src/lib/video.ts` | Recording format, video length, and lining videos up with the music by sound |
 | `src/lib/comments.ts` | Tagging dancers in rehearsal comments (@Name) |
+| `src/lib/finalEdit.ts` | The final edit's kept parts, edited time ↔ video time, and its soundtrack |
+| `src/lib/looks.ts` | Color looks, as an SVG color matrix (preview) and ffmpeg filters (export) |
+| `src/lib/exportVideo.ts` | MP4 export with ffmpeg.wasm |
+| `api/auth/` | The sign-in server (Vercel functions; `pnpm dev` runs them too, see `vite.config.ts`): Google's consent page, the encrypted cookie with Google's refresh token, fresh access tokens, sign-out |
+| `src/lib/google/auth.ts` | Google sign-in on the page: who's signed in, and a fresh token for each Drive request |
+| `src/lib/firebase.ts` | The Firebase project (for the shared dance and live comments, part 2) |
+| `src/lib/google/drive.ts` | Drive REST calls: folders, listing, download with progress, resumable upload; a fake Drive for development |
+| `src/lib/driveSync.ts` | Linking a dance to a folder, adding its videos, saving songs, uploads and exports to Drive |
+| `src/lib/media.ts` | A song's or video's file: the browser's copy, or downloaded from Drive and cached |
 | `src/lib/author.ts` | The name shown on notes (kept in this browser) |
-| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/`, notes in `NotesStage.tsx` and `notes/`, blocking in `BlockingStage.tsx` and `blocking/`, recording in `RecordStage.tsx` and `record/`, rehearsal in `RehearsalStage.tsx` and `rehearsal/`; `video/` is shared by Record and Rehearsal (lining videos up) |
-| `src/dev.ts` | Dev only: `__choreo.addTestSong(bpm, seconds, name, accents)` in the console makes a click-track song (accents: an irregular pattern, for testing lining videos up); `__choreo.makeTestVideo(seconds, from)` makes a video with the cut's sound from `from` seconds in, for testing uploads |
+| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/`, notes in `NotesStage.tsx` and `notes/`, blocking in `BlockingStage.tsx` and `blocking/`, recording in `RecordStage.tsx` and `record/`, rehearsal in `RehearsalStage.tsx` and `rehearsal/`, final edit in `FinalStage.tsx` and `final/`; `video/` is shared by Record and Rehearsal (lining videos up) |
+| `src/dev.ts` | Dev only: `__choreo.addTestSong(bpm, seconds, name, accents)` in the console makes a click-track song (accents: an irregular pattern, for testing lining videos up); `__choreo.makeTestVideo(seconds, from)` makes a video with the cut's sound from `from` seconds in, for testing uploads; `__choreo.fakeDrive()` signs in to a fake Drive (link the folder `fake-rehearsal-folder-1`) and `__choreo.addDriveVideo(seconds, from, name)` puts a test video in it |

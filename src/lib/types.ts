@@ -25,6 +25,7 @@ export interface Source {
   // The time (in the song) of a count 1. Every beat is count1 + k * 60 / bpm, for any whole k.
   count1: number;
   bpmSource: "detected" | "manual";
+  driveId?: string; // the song file saved in the dance's Drive folder
   rmsDb: number; // loudness, for normalizing
   peakDb: number;
   lyrics?: Lyrics | null; // null: looked for and none found (or removed)
@@ -97,6 +98,22 @@ export interface Project {
   formations: Formation[];
   takes: Take[];
   comments: Comment[];
+  edit: FinalEdit | null;
+  drive: DriveLink | null;
+}
+
+// The Google Drive folder a dance is linked to: where the troupe's rehearsal videos are. New videos there show up in
+// Rehearsal on their own. Files are downloaded when they're opened and kept in the browser as a cache (fileKey).
+export interface DriveLink {
+  folderId: string;
+  folderName: string;
+  url?: string;
+  // Where the app saves its files (songs, uploads, exports): a "Groovy" folder inside the linked folder (saveInside),
+  // or a folder of its own in the person's Drive when Drive doesn't let them add to the linked folder.
+  saveFolderId?: string;
+  saveFolderName?: string;
+  saveInside?: boolean;
+  hidden: string[]; // Drive files taken out of the app, so they aren't added back
 }
 
 // A video of the dance: recorded in the app (with the music recorded straight from the app) or uploaded. `start` is
@@ -109,9 +126,11 @@ export interface Take {
   duration: number;
   start: number; // timeline seconds at the video's 0:00
   origin: "recorded" | "uploaded";
-  kind?: "rehearsal"; // a rehearsal video (stage 6); otherwise a take from Record
+  kind?: "rehearsal" | "final"; // a rehearsal video (stage 6) or a final recording (stage 7); otherwise a take from Record
   synced: "recorded" | "auto" | "manual" | "unsynced";
   createdAt: number;
+  driveId?: string; // the video in the dance's Drive folder
+  folder?: string; // which folder inside the linked Drive folder it's in ("Rehearsal Videos / 10/24")
 }
 
 // A dancer in the piece. Their label on stage (initials) is worked out from the names, so it stays unique.
@@ -174,4 +193,31 @@ export interface Comment {
   fixed: boolean;
   fixedBy?: string;
   replies: Reply[];
+}
+
+// A kept part of the final recording, in the video's own seconds. Parts are kept in order; what's between them is cut
+// out (a stop, a restart). `start` is where in the music cut this part's video 0:00 falls, for when the dancers
+// restarted the music; without it, the video's own line-up (Take.start) is used.
+export interface Segment {
+  id: string;
+  in: number;
+  out: number;
+  start?: number;
+}
+
+// A color look: brightness, contrast, saturation and warmth, each from -1 to 1 (0 is unchanged).
+export interface Look {
+  preset: string;
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  warmth: number;
+}
+
+// Stage 7: the final video being edited.
+export interface FinalEdit {
+  takeId: string;
+  segments: Segment[];
+  sound: "music" | "video"; // the clean music cut in place of the phone's sound, or the video's own sound
+  look: Look;
 }

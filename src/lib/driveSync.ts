@@ -1,0 +1,102 @@
+import { DriveError, findFolder, getFolder, listFolder, makeFolder, upload, type DriveFile } from "./google/drive";
+import { getMedia } from "./media";
+import { useProject } from "./store";
+import type { DriveLink, Take } from "./types";
+import { uid } from "./util";
+
+// Keeping a dance and its Drive folder in step: linking the folder, adding the folder's new videos to Rehearsal, and
+// saving the app's own files (songs, uploaded videos, exports) to Drive.
+
+const project = () => useProject.getState().project!;
+const commit = useProject.getState().commit;
+
+export async function linkFolder(folderId: string): Promise<DriveLink> {
+  const folder = await getFolder(folderId);
+  const link: DriveLink = { folderId: folder.id, folderName: folder.name, url: folder.webViewLink, hidden: [] };
+  commit((p) => ({ ...p, drive: link }));
+  return link;
+}
+
+export function unlinkFolder() {
+  commit((p) => ({ ...p, drive: null }));
+}
+
+export const isVideoFromRehearsal = (f: DriveFile) => f.appKind !== "final";
+
+// Add the linked folder's videos (and its subfolders') that aren't in Rehearsal yet (they download when opened). Returns how many were added.
+export async function syncVideos(): Promise<number> {
+  const link = project().drive;
+  if (!link) return 0;
+  const files = await listFolder(link.folderId, "video");
+  const p = project();
+  const known = new Set([...p.takes.map((t) => t.driveId), ...(p.drive?.hidden ?? [])]);
+  const added: Take[] = files
+    .filter((f) => !known.has(f.id) && isVideoFromRehearsal(f))
+    .map((f) => {
+      const id = uid("t_");
+      return { id, name: f.name.replace(/\.[^.]+$/, ""), folder: f.folder, fileKey: `take_${id}`, mime: f.mimeType, duration: f.duration ?? 0, start: 0, origin: "uploaded", kind: "rehearsal", synced: "unsynced", createdAt: f.modifiedTime ? Date.parse(f.modifiedTime) : Date.now(), driveId: f.id };
+    });
+  if (added.length) commit((p) => ({ ...p, takes: [...p.takes, ...added] }));
+  return added.length;
+}
+
+// The app's own files (songs, uploads, exports) go in a "Groovy" folder inside the linked folder, so they don't mix
+// with the troupe's videos. If Drive won't let this account add to the linked folder (it may only be allowed to view
+// it), the app makes a folder of its own in the person's Drive and saves there instead.
+export const APP_FOLDER = "Groovy";
+
+async function saveFolder(): Promise<string> {
+  const link = project().drive;
+  if (!link) throw new DriveError("Link this dance to a Drive folder first.");
+  if (link.saveFolderId) return link.saveFolderId;
+  let saveFolderId: string, saveFolderName: string, saveInside: boolean;
+  try {
+    const folder = (await findFolder(APP_FOLDER, link.folderId)) ?? (await makeFolder(APP_FOLDER, link.folderId));
+    [saveFolderId, saveFolderName, saveInside] = [folder.id, folder.name, true];
+  } catch (e) {
+    if (!(e instanceof DriveError) || e.status !== 403) throw e;
+    const own = await makeFolder(`Groovy – ${project().name}`);
+    [saveFolderId, saveFolderName, saveInside] = [own.id, own.name, false];
+  }
+  commit((p) => ({ ...p, drive: p.drive && { ...p.drive, saveFolderId, saveFolderName, saveInside } }));
+  return saveFolderId;
+}
+
+const forgetSaveFolder = () => commit((p) => ({ ...p, drive: p.drive && { ...p.drive, saveFolderId: undefined, saveFolderName: undefined, saveInside: undefined } }));
+
+export async function saveToDrive(blob: Blob, name: string, kind: "song" | "rehearsal" | "final", onProgress?: (f: number) => void): Promise<DriveFile> {
+  const target = await saveFolder();
+  try {
+    return await upload(blob, name, target, kind, onProgress);
+  } catch (e) {
+    // The save folder was deleted (404), or it's a Groovy folder someone else made that this account can't add to
+    // (403): pick the save folder again.
+    if (!(e instanceof DriveError) || (e.status !== 404 && !(e.status === 403 && project().drive?.saveInside))) throw e;
+    forgetSaveFolder();
+    if (e.status === 403) {
+      const own = await makeFolder(`Groovy – ${project().name}`);
+      commit((p) => ({ ...p, drive: p.drive && { ...p.drive, saveFolderId: own.id, saveFolderName: own.name, saveInside: false } }));
+      return upload(blob, name, own.id, kind, onProgress);
+    }
+    return upload(blob, name, await saveFolder(), kind, onProgress);
+  }
+}
+
+// Save every song that's only in this browser to Drive, so anyone opening the dance can play the music.
+export async function saveSongs(onEach?: (name: string) => void): Promise<number> {
+  let saved = 0;
+  for (const source of project().sources.filter((s) => !s.driveId)) {
+    onEach?.(source.name);
+    const blob = await getMedia(source);
+    if (!blob) continue;
+    const ext = blob.type.split("/")[1]?.replace("mpeg", "mp3").replace("x-wav", "wav") ?? "audio";
+    const file = await saveToDrive(blob, `${source.name}.${ext}`, "song");
+    commit((p) => ({ ...p, sources: p.sources.map((s) => (s.id === source.id ? { ...s, driveId: file.id } : s)) }));
+    saved++;
+  }
+  return saved;
+}
+
+export function hideFromApp(driveId: string) {
+  commit((p) => ({ ...p, drive: p.drive && { ...p.drive, hidden: [...new Set([...p.drive.hidden, driveId])] } }));
+}

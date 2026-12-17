@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Transport, usePlayhead } from "../components/Transport";
 import { engine } from "../lib/audio/engine";
-import { DEPTH, PALETTE, arrangeRows, clampToStage, dancerLabels, moveStart, nextColor, phaseAt, shownAt, timeFormations, transitionCounts, transitionTooLong } from "../lib/blocking";
-import { leastWalking, legPath, planTransition, walking, type Plan } from "../lib/paths";
+import { DEPTH, PALETTE, arrangeRows, clampToStage, dancerLabels, moveStart, nextColor, phaseAt, shownAt, timeFormations, transitionTooLong } from "../lib/blocking";
+import { leastWalking, legPath, walking } from "../lib/paths";
 import { timelineDuration } from "../lib/counts";
 import { buildScript, momentLabel, snapToCount, songMomentAt } from "../lib/script";
 import { useProject } from "../lib/store";
@@ -12,6 +12,7 @@ import { formatTime, uid } from "../lib/util";
 import { DancersPanel } from "./blocking/DancersPanel";
 import { FormationBar } from "./blocking/FormationBar";
 import { StageView } from "./blocking/StageView";
+import { usePlans } from "./blocking/usePlans";
 
 // Stage 5: blocking. Formations are set at moments in the music (snapped to a count 1 or any count), and dancers move
 // into each one over a number of counts just before it. Between formations they move in straight lines for now.
@@ -55,25 +56,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
   const blocks = useMemo(() => buildScript(project), [project.clips, project.sources, project.countsPerPhrase]); // eslint-disable-line react-hooks/exhaustive-deps
   const labels = useMemo(() => dancerLabels(project.dancers), [project.dancers]);
   const { timed, outside } = useMemo(() => timeFormations(project), [project]);
-  // A path plan for every transition, worked out again whenever the formations, dancers or timing change.
-  // Each transition's plan is kept, so editing one formation only re-plans the transitions into and out of it.
-  const planCache = useRef(new Map<string, Plan>());
-  const plans = useMemo(() => {
-    const map = new Map<number, Plan>();
-    const ids = project.dancers.map((d) => d.id).join();
-    for (let i = 1; i < timed.length; i++) {
-      const counts = transitionCounts(project, timed, i);
-      const key = JSON.stringify([ids, timed[i - 1].formation.spots, timed[i].formation.spots, Math.round(counts * 100), planned]);
-      let plan = planCache.current.get(key);
-      if (!plan) {
-        plan = planTransition(project.dancers, timed[i - 1].formation, timed[i].formation, counts, planned);
-        if (planCache.current.size > 300) planCache.current.clear();
-        planCache.current.set(key, plan);
-      }
-      map.set(i, plan);
-    }
-    return map;
-  }, [timed, project.dancers, planned]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plans = usePlans(project, timed, planned);
   const warned = useMemo(() => new Set([...plans].filter(([, plan]) => plan.warnings.length).map(([i]) => i)), [plans]);
   const phase = phaseAt(project, timed, position);
   const shown = shownAt(project.dancers, timed, phase, plans);

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { go } from "../App";
+import { DriveButton } from "../components/DrivePanel";
 import { Icon } from "../components/Icon";
 import { engine } from "../lib/audio/engine";
 import { migrate } from "../lib/project";
@@ -8,11 +9,11 @@ import { useProject } from "../lib/store";
 import { stages, type StageId } from "../lib/types";
 import MusicStage from "../stages/MusicStage";
 import CutStage from "../stages/CutStage";
-import ComingSoon from "../stages/ComingSoon";
 import NotesStage from "../stages/NotesStage";
 import BlockingStage from "../stages/BlockingStage";
 import RecordStage from "../stages/RecordStage";
 import RehearsalStage from "../stages/RehearsalStage";
+import FinalStage from "../stages/FinalStage";
 
 // A project open at a stage: the header with the stage tabs, and the stage itself.
 export default function ProjectScreen({ id, stage }: { id: string; stage?: StageId }) {
@@ -89,6 +90,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
           ))}
         </nav>
         <div className="header-tools">
+          <DriveButton />
           <button className="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}><Icon name="undo" /></button>
           <button className="icon-btn" title="Redo (⇧⌘Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}><Icon name="redo" /></button>
           <span className="save-state">{saving ? "Saving…" : "Saved"}</span>
@@ -100,7 +102,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
         : current === "record" ? <RecordStage onNext={() => setStage("blocking")} onEditCut={() => setStage("cut")} />
         : current === "blocking" ? <BlockingStage onNext={() => setStage("rehearsal")} onEditCut={() => setStage("cut")} />
         : current === "rehearsal" ? <RehearsalStage onNext={() => setStage("final")} />
-        : <ComingSoon stage={current} />}
+        : <FinalStage onEditCut={() => setStage("cut")} />}
     </div>
   );
 }

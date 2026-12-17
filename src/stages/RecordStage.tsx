@@ -5,7 +5,8 @@ import { engine } from "../lib/audio/engine";
 import { getAuthor } from "../lib/author";
 import { timelineDuration } from "../lib/counts";
 import { buildScript, lineAt, momentLabel, songMomentAt } from "../lib/script";
-import { deleteFile, loadFile, saveFile } from "../lib/storage";
+import { getMedia } from "../lib/media";
+import { deleteFile, saveFile } from "../lib/storage";
 import { useProject } from "../lib/store";
 import type { Note, Take } from "../lib/types";
 import { clamp, formatTime, relativeDate, uid } from "../lib/util";
@@ -210,7 +211,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
     if (mode !== "watch" || !take) return;
     let made: string | null = null;
     let cancelled = false;
-    void loadFile(take.fileKey).then((blob) => {
+    void getMedia(take).then((blob) => {
       if (cancelled || !blob) return;
       made = URL.createObjectURL(blob);
       setUrl(made);

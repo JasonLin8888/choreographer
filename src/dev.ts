@@ -1,4 +1,6 @@
 import { encodeWav, engine } from "./lib/audio/engine";
+import { fakeSignIn } from "./lib/google/auth";
+import { fake } from "./lib/google/drive";
 import { importSongs, totalSourceSeconds } from "./lib/project";
 import { useProject } from "./lib/store";
 
@@ -93,4 +95,19 @@ async function makeTestVideo(seconds = 12, from = 3) {
   return new File(chunks, `Test rehearsal.${mime.endsWith("mp4") ? "mp4" : "webm"}`, { type: mime });
 }
 
-(window as unknown as { __choreo: unknown }).__choreo = { addTestSong, makeTestVideo, store: useProject, engine };
+// A fake Google Drive, for trying the Drive features without a Google project: __choreo.fakeDrive() signs in a made-up
+// user; link the folder "fake-rehearsal-folder-1" (its link can be pasted as is). __choreo.addDriveVideo(12, 3) puts a
+// test video in it, as if someone had uploaded one from their phone; readOnly makes saving there fail (like a folder
+// the user can only view), to try the app's fallback folder.
+function fakeDrive({ readOnly = false } = {}) {
+  fakeSignIn({ name: "Test Choreographer", email: "test@example.com" });
+  if (readOnly) fake.readOnly.add("fake-rehearsal-folder-1");
+  else fake.readOnly.delete("fake-rehearsal-folder-1");
+  return "fake-rehearsal-folder-1";
+}
+async function addDriveVideo(seconds = 12, from = 3, name = `Rehearsal ${fake.files.length + 1}`) {
+  const file = await makeTestVideo(seconds, from);
+  return fake.add(new File([file], `${name}.${file.name.split(".").pop()}`, { type: file.type }), `${name}.${file.name.split(".").pop()}`, "fake-rehearsal-folder-1", undefined, seconds);
+}
+
+(window as unknown as { __choreo: unknown }).__choreo = { addTestSong, makeTestVideo, fakeDrive, addDriveVideo, fakeFiles: fake, store: useProject, engine };

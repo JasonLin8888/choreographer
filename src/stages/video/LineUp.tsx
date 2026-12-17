@@ -2,11 +2,11 @@ import { useCallback, useState } from "react";
 import { engine } from "../../lib/audio/engine";
 import { beatAt } from "../../lib/blocking";
 import { momentLabel, type Block } from "../../lib/script";
-import { loadFile } from "../../lib/storage";
+import { getMedia } from "../../lib/media";
 import { useProject } from "../../lib/store";
 import type { Take } from "../../lib/types";
 import { formatTime } from "../../lib/util";
-import { CONFIDENT, decodeVideoAudio, findOffset } from "../../lib/video";
+import { decodeVideoAudio, findOffset, trusted } from "../../lib/video";
 
 // Lining a video up with the music cut, shared by Record and Rehearsal: by its sound (automatically after an upload),
 // or by hand a count or a tenth of a second at a time.
@@ -18,12 +18,13 @@ export function useLineUp(setNotice: (notice: string | null) => void) {
     setSyncing(target.id);
     setNotice(null);
     try {
-      const file = blob ?? (await loadFile(target.fileKey));
+      const file = blob ?? (await getMedia(target));
       if (!file) throw new Error("missing");
       const project = useProject.getState().project!;
       const [video, cut] = await Promise.all([decodeVideoAudio(file, engine.context()), engine.render(project)]);
-      const { start, confidence } = findOffset(video, cut);
-      if (confidence < CONFIDENT) {
+      const result = findOffset(video, cut);
+      const { start } = result;
+      if (!trusted(result)) {
         setNotice(`Couldn't find a clear match between ${target.name}'s sound and the music cut. Line it up by hand with the buttons.`);
       } else {
         commit((p) => ({ ...p, takes: p.takes.map((t) => (t.id === target.id ? { ...t, start, synced: "auto" } : t)) }));

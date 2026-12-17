@@ -61,6 +61,7 @@ function onsets(buffer: AudioBuffer) {
 export interface SyncResult {
   start: number; // timeline seconds at the video's 0:00
   confidence: number; // how many standard deviations the best match stands out from all the others
+  match: number; // how alike the two sounds are where they overlap at the best match (correlation, 0 to 1)
 }
 
 export function findOffset(video: AudioBuffer, cut: AudioBuffer): SyncResult {
@@ -70,12 +71,20 @@ export function findOffset(video: AudioBuffer, cut: AudioBuffer): SyncResult {
   const scores: number[] = [];
   const lags: number[] = [];
   // lag: the cut sample lined up with the video's first sample (negative when the video starts before the music)
+  const matches: number[] = [];
   for (let lag = -(v.length - minOverlap); lag <= c.length - minOverlap; lag++) {
     const from = Math.max(0, -lag);
     const to = Math.min(v.length, c.length - lag);
     let sum = 0;
-    for (let i = from; i < to; i++) sum += v[i] * c[i + lag];
+    let vv = 0;
+    let cc = 0;
+    for (let i = from; i < to; i++) {
+      sum += v[i] * c[i + lag];
+      vv += v[i] * v[i];
+      cc += c[i + lag] * c[i + lag];
+    }
     scores.push(sum / Math.sqrt(to - from));
+    matches.push(sum / (Math.sqrt(vv * cc) || 1));
     lags.push(lag);
   }
   let best = 0;
@@ -87,11 +96,13 @@ export function findOffset(video: AudioBuffer, cut: AudioBuffer): SyncResult {
   let variance = 0;
   for (const s of scores) variance += (s - mean) ** 2;
   const sd = Math.sqrt(variance / (scores.length || 1)) || 1;
-  return { start: lags[best] / RATE, confidence: (scores[best] - mean) / sd };
+  return { start: lags[best] / RATE, confidence: (scores[best] - mean) / sd, match: matches[best] ?? 0 };
 }
 
-// Above this, a match is trusted.
-export const CONFIDENT = 4;
+// A match is trusted when it stands out from every other position AND the sounds really are alike there. Standing out
+// alone isn't enough: a long video of other music always has some spot that stands out a little by chance (measured on
+// real rehearsal videos against the wrong song: match 0.09 to 0.2; the right song: 0.86 and up).
+export const trusted = (r: SyncResult) => r.confidence >= 4 && r.match >= 0.3;
 
 export async function decodeVideoAudio(blob: Blob, ctx: BaseAudioContext) {
   return ctx.decodeAudioData(await blob.arrayBuffer());

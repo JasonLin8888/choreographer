@@ -51,6 +51,7 @@ input[type="range"] { accent-color: var(--accent); }
 .brand img { width: 26px; height: 26px; }
 .home-hero { padding: 72px 0 56px; }
 .home-hero h1 { font-size: clamp(36px, 6vw, 60px); line-height: 1.02; letter-spacing: -.035em; }
+.home-tagline { margin: 0 0 12px; color: var(--accent); font-weight: 700; font-size: 15px; letter-spacing: .02em; }
 .home-hero p { max-width: 560px; margin: 18px 0 30px; color: var(--muted); font-size: 17px; }
 .new-form { display: flex; gap: 10px; max-width: 520px; }
 .new-form input { flex: 1; height: 44px; font-size: 15px; }
@@ -559,3 +560,121 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
 .tag-menu li[aria-selected="true"] { background: var(--panel-2); }
 .tag-dot { width: 10px; height: 10px; border-radius: 50%; }
 .tag { padding: 0 3px; border-radius: 4px; background: color-mix(in srgb, var(--tag) 22%, transparent); color: var(--tag); font-weight: 650; }
+
+/* ---------- final edit ---------- */
+.final-stage { display: grid; overflow: hidden; }
+.final-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0; }
+.final-main { display: grid; grid-template-rows: minmax(0, 1fr) auto auto auto auto; gap: 10px; min-height: 0; padding: 14px; }
+.final-video { position: relative; min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: #000; overflow: hidden; }
+.final-video video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.final-gap-note { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .6); color: var(--muted); font-size: 20px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
+.final-compare-note { position: absolute; top: 10px; right: 10px; padding: 4px 10px; border-radius: 999px; background: rgb(0 0 0 / .65); color: #fff; font-size: 13px; font-weight: 650; }
+.final-help { margin: 0; }
+.final-empty { display: grid; align-content: center; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; }
+.final-empty .rh-drop { min-height: 220px; }
+.final-picker { display: grid; gap: 10px; }
+.final-picker h4 { margin: 0 0 4px; font-weight: 600; }
+.final-pick { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); text-align: left; }
+.final-pick + .final-pick { margin-top: 4px; }
+.final-pick:hover { border-color: var(--line-2); }
+.final-pick.selected { border-color: rgb(242 184 75 / .55); background: var(--accent-soft); }
+.final-choose summary { cursor: pointer; }
+.final-choose[open] summary { margin-bottom: 8px; }
+
+.edit-strip-wrap { display: grid; gap: 3px; }
+.edit-strip { position: relative; height: 64px; border-radius: 8px; background: var(--panel-2); overflow: hidden; cursor: pointer; touch-action: none; user-select: none; }
+.edit-thumbs { position: absolute; inset: 0; display: flex; }
+.edit-thumbs img { flex: 1; min-width: 0; height: 100%; object-fit: cover; opacity: .85; }
+.edit-gap { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; background: repeating-linear-gradient(135deg, rgb(10 10 14 / .82) 0 6px, rgb(10 10 14 / .7) 6px 12px); color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.edit-gap .edit-restore { position: absolute; bottom: 4px; display: none; height: 20px; padding: 0 6px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--panel); color: var(--ink); font-size: 10.5px; text-transform: none; letter-spacing: 0; }
+.edit-gap:hover .edit-restore { display: block; }
+.edit-part { position: absolute; top: 0; bottom: 0; border: 2px solid rgb(242 184 75 / .7); border-radius: 6px; pointer-events: none; }
+.edit-part.selected { border-color: var(--accent); background: rgb(242 184 75 / .14); box-shadow: inset 0 0 0 1px var(--accent); }
+.edit-handle { position: absolute; top: -2px; bottom: -2px; width: 10px; background: var(--accent); cursor: ew-resize; pointer-events: auto; }
+.edit-handle.in { left: -2px; border-radius: 6px 0 0 6px; }
+.edit-handle.out { right: -2px; border-radius: 0 6px 6px 0; }
+.edit-tick { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgb(242 184 75 / .75); box-shadow: 0 0 0 1px rgb(0 0 0 / .35); pointer-events: none; }
+.edit-head { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .4); pointer-events: none; }
+.edit-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 10.5px; }
+
+.final-panel { display: flex; flex-direction: column; overflow-y: auto; border-left: 1px solid var(--line); background: var(--panel); }
+.final-panel .panel-section { display: grid; gap: 8px; padding: 14px; border-bottom: 1px solid var(--line); }
+.final-panel .panel-section h3 { font-size: 13.5px; }
+.final-panel p { margin: 0; }
+.final-panel .row { align-items: center; gap: 4px; }
+.look-presets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.look-chip { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); font-size: 12.5px; font-weight: 550; text-align: left; }
+.look-chip.on { border-color: var(--accent); background: var(--accent-soft); }
+.look-swatch { flex: none; width: 20px; height: 20px; border-radius: 5px; background: linear-gradient(135deg, #e8a46c 0 33%, #6aa6d8 33% 66%, #7bc47f 66%); }
+.look-slider { display: grid; grid-template-columns: 76px 1fr 30px; align-items: center; gap: 8px; font-size: 12.5px; }
+.look-slider .muted { text-align: right; }
+.export-progress { display: grid; gap: 6px; }
+.export-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.export-bar div { height: 100%; background: var(--accent); transition: width .3s; }
+.export-done { justify-content: center; text-decoration: none; color: inherit; }
+.export-error { color: var(--danger); }
+
+/* ---- Google Drive (header) ---- */
+.drive-menu { position: relative; }
+.icon-btn.drive-linked { color: var(--accent); }
+.drive-reconnect { margin-right: 6px; border-color: var(--accent); color: var(--accent); }
+.drive-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; width: 340px; padding: 14px; display: grid; gap: 10px; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 12px 32px rgb(0 0 0 / .45); }
+.drive-panel h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; }
+.drive-panel p { margin: 0; }
+.drive-panel input { min-width: 0; }
+.drive-user { display: flex; align-items: center; gap: 10px; }
+.drive-user img, .drive-avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-2); font-weight: 600; }
+.drive-section { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.drive-folder { display: flex; align-items: center; gap: 6px; }
+.drive-message { color: var(--ink); background: var(--panel-2); padding: 8px; border-radius: 6px; }
+.dancer.dimmed { opacity: .38; filter: grayscale(.85); }
+.move-path.dimmed { opacity: .2; }
+.dancer.focused circle { stroke: #fff; stroke-width: .11; }
+
+/* ---- Rehearsal: Drive and "show only" ---- */
+.rh-drive { display: grid; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.rh-drive-head { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.rh-drive-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.take-drive { display: inline-flex; vertical-align: -2px; color: var(--muted); margin-right: 4px; }
+.rh-progress { display: grid; gap: 4px; }
+.rh-progress-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.rh-progress-bar > div { height: 100%; background: var(--accent); }
+.rh-loading { position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; width: 260px; margin: auto; text-align: center; }
+.rh-map { border-bottom: 1px solid var(--line); padding: 8px 10px 10px; }
+.rh-map-head { display: flex; align-items: center; gap: 8px; font-size: 12.5px; margin-bottom: 4px; }
+.rh-map .stage-view { width: 100%; height: auto; aspect-ratio: 21 / 12.2; display: block; }
+.rh-map .dancer > * { transform: scale(1.35); }
+
+/* Rehearsal: videos grouped by their Drive folder */
+.rh-folder { border-top: 1px solid var(--line); }
+.rh-folder:last-of-type { border-bottom: 1px solid var(--line); }
+.rh-folder-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 12px; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.rh-folder-head:hover { background: var(--panel-2); }
+.rh-folder-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rh-folder-caret { display: inline-block; width: 10px; color: var(--muted); transition: transform 0.12s; }
+.rh-folder.open .rh-folder-caret { transform: rotate(90deg); }
+.rh-folder-fix { color: var(--accent); white-space: nowrap; }
+.rh-folder .takes-list { padding-top: 2px; }
+
+/* Rehearsal in narrower windows: slimmer side columns; then the video list moves above the video as a short strip;
+   then everything stacks in one scrolling column (video, then comments). */
+@media (max-width: 1320px) {
+  .rehearsal-body { grid-template-columns: 240px minmax(0, 1fr) 300px; }
+}
+@media (max-width: 1060px) {
+  .rehearsal-body { grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr); }
+  .rh-videos { grid-column: 1 / -1; max-height: 230px; border-right: 0; border-bottom: 1px solid var(--line); }
+}
+@media (max-width: 720px) {
+  .rehearsal-body { display: block; overflow-y: auto; }
+  .rh-main { grid-template-rows: minmax(240px, 52vh) auto auto auto; }
+  .rh-main > .rh-drop { min-height: 240px; }
+  .rh-comments { min-height: 60vh; border-left: 0; border-top: 1px solid var(--line); }
+}
+
+/* iPhones film in HDR. On an HDR screen the browser shows those videos brighter than the page's white, and the
+   brightness jumps (a white flash) whenever it switches how it draws the video, e.g. when the count or a drawing on top
+   of it changes. Showing every video in standard range keeps it matching the rest of the page. The (invisible) filter
+   keeps Chrome from handing a playing video straight to the screen and taking it back when it pauses, ends, or
+   something on top changes: each switch flashed black or white, and HDR was only toned down on one of the two paths. */
+video { dynamic-range-limit: standard; filter: contrast(1.001); }

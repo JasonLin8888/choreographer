@@ -19,13 +19,14 @@ interface Props {
   showNames: boolean;
   paths?: { id: string; d: string; color: string; warn: boolean }[];
   flagged?: Set<string>;
+  focus?: string | null; // one dancer to pick out: everyone else is grayed out
   onSelect: (ids: Set<string>) => void;
   onDrop: (spots: Record<string, Spot | null>) => void;
 }
 
 type Drag = { kind: "move"; ids: string[]; from: { x: number; y: number }; dx: number; dy: number; moved: boolean } | { kind: "box"; from: { x: number; y: number }; to: { x: number; y: number }; additive: boolean };
 
-export function StageView({ dancers, labels, shown, editable, selected, snapStep, showNames, paths = [], flagged, onSelect, onDrop }: Props) {
+export function StageView({ dancers, labels, shown, editable, selected, snapStep, showNames, paths = [], flagged, focus, onSelect, onDrop }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
 
@@ -98,7 +99,8 @@ export function StageView({ dancers, labels, shown, editable, selected, snapStep
   for (let k = 1; k < DEPTH; k++) rows.push(k);
 
   const dragging = drag?.kind === "move" && drag.moved ? drag : null;
-  const ordered = [...dancers].sort((a, b) => Number(selected.has(a.id)) - Number(selected.has(b.id)));
+  const ordered = [...dancers].sort((a, b) => Number(selected.has(a.id) || a.id === focus) - Number(selected.has(b.id) || b.id === focus));
+  const dim = (id: string) => (focus && id !== focus ? " dimmed" : "");
 
   return (
     <svg
@@ -132,7 +134,7 @@ export function StageView({ dancers, labels, shown, editable, selected, snapStep
         </marker>
       </defs>
       {paths.map((path) => (
-        <path key={path.id} className={`move-path${path.warn ? " warn" : ""}${selected.has(path.id) ? " selected" : ""}`} d={path.d} stroke={path.color} markerEnd="url(#arrow)" />
+        <path key={path.id} className={`move-path${path.warn ? " warn" : ""}${selected.has(path.id) ? " selected" : ""}${dim(path.id)}`} d={path.d} stroke={path.color} markerEnd="url(#arrow)" />
       ))}
 
       {ordered.map((dancer) => {
@@ -145,7 +147,7 @@ export function StageView({ dancers, labels, shown, editable, selected, snapStep
         return (
           <g
             key={dancer.id}
-            className={`dancer${selected.has(dancer.id) ? " selected" : ""}${at.onstage ? "" : " offstage"}${flagged?.has(dancer.id) ? " flagged" : ""}`}
+            className={`dancer${selected.has(dancer.id) ? " selected" : ""}${at.onstage ? "" : " offstage"}${flagged?.has(dancer.id) ? " flagged" : ""}${dim(dancer.id)}${dancer.id === focus ? " focused" : ""}`}
             transform={`translate(${x} ${DEPTH - y})`}
             onPointerDown={(e) => downOnDancer(e, dancer.id)}
           >

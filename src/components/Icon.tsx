@@ -21,6 +21,8 @@ const paths: Record<string, string> = {
   lyrics: "M4 6h16M4 12h10M4 18h8M17 21v-7l4-1",
   follow: "M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   note: "M5 4h14v12l-4 4H5zM15 20v-4h4M9 9h6M9 13h4",
+  drive: "M8.5 3h7L22 14.5l-3.5 6h-13L2 14.5zM8.5 3 15 14.5h7M2 14.5h13M5.5 20.5 12 9",
+  refresh: "M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
 };
 

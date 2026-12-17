@@ -3,15 +3,21 @@ import { Icon } from "../components/Icon";
 import { engine } from "../lib/audio/engine";
 import { getAuthor, setAuthor } from "../lib/author";
 import { taggedIds } from "../lib/comments";
+import { dancerLabels, phaseAt, shownAt, timeFormations } from "../lib/blocking";
 import { timelineDuration } from "../lib/counts";
+import { hideFromApp, saveToDrive, syncVideos } from "../lib/driveSync";
+import { useGoogle } from "../lib/google/auth";
+import { dropLocalCopy, getMedia, hasLocalCopy } from "../lib/media";
 import { buildScript, momentLabel } from "../lib/script";
-import { deleteFile, loadFile, saveFile } from "../lib/storage";
+import { deleteFile, saveFile } from "../lib/storage";
 import { useProject } from "../lib/store";
 import type { Comment, Mark, Take } from "../lib/types";
 import { clamp, formatPrecise, formatTime, relativeDate, uid } from "../lib/util";
 import { extensionFor, videoDuration } from "../lib/video";
 import { CommentCard, TagInput } from "./rehearsal/CommentCard";
 import { DrawingLayer, MARK_COLORS, pictureRect, type Rect, type Tool } from "./rehearsal/Drawing";
+import { StageView } from "./blocking/StageView";
+import { usePlans } from "./blocking/usePlans";
 import { LineUpControls, useLineUp } from "./video/LineUp";
 
 // Stage 6: rehearsal. Upload rehearsal videos, lined up with the music cut by their sound, and leave comments on exact
@@ -35,6 +41,18 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   const videos = useMemo(() => project.takes.filter((t) => t.kind === "rehearsal"), [project.takes]);
   const [videoId, setVideoId] = useState<string | null>(videos[videos.length - 1]?.id ?? null);
   const take = videos.find((t) => t.id === videoId) ?? null;
+  // The list, grouped by the Drive folder each video is in, newest first; the groups are in order of their newest video.
+  const groups = useMemo(() => {
+    const byFolder = new Map<string, Take[]>();
+    for (const t of [...videos].sort((a, b) => b.createdAt - a.createdAt)) byFolder.set(t.folder ?? "", [...(byFolder.get(t.folder ?? "") ?? []), t]);
+    return [...byFolder].map(([folder, list]) => ({ folder, list }));
+  }, [videos]);
+  const [openFolders, setOpenFolders] = useState(() => new Set([groups[0]?.folder ?? "", take?.folder ?? ""]));
+  const toggleFolder = (folder: string) => setOpenFolders((open) => { const next = new Set(open); if (!next.delete(folder)) next.add(folder); return next; });
+  useEffect(() => {
+    const folder = take?.folder ?? "";
+    setOpenFolders((open) => (open.has(folder) ? open : new Set(open).add(folder)));
+  }, [take?.folder]);
   const blocks = useMemo(() => buildScript(project), [project.clips, project.sources, project.countsPerPhrase]); // eslint-disable-line react-hooks/exhaustive-deps
   const cutLength = timelineDuration(project);
   const [notice, setNotice] = useState<string | null>(null);
@@ -43,6 +61,38 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   const me = author.trim() || "Choreographer";
 
   useEffect(() => () => engine.pause(), []);
+
+  // ---- Google Drive: the linked folder's videos ----
+  const signedIn = useGoogle((s) => Boolean(s.session) && !s.expired);
+  const link = project.drive;
+  const [checking, setChecking] = useState(false);
+  const [uploads, setUploads] = useState<Record<string, number>>({}); // take id → fraction uploaded to Drive
+  async function checkDrive(say = false) {
+    setChecking(true);
+    try {
+      const added = await syncVideos();
+      if (added || say) setNotice(added ? `Added ${added} new video${added > 1 ? "s" : ""} from Drive. Each one downloads when you open it.` : "No new videos in the Drive folder.");
+    } catch (e) {
+      setNotice(`Couldn't check the Drive folder: ${e instanceof Error ? e.message : e}`);
+    } finally {
+      setChecking(false);
+    }
+  }
+  useEffect(() => {
+    if (link && signedIn) void checkDrive();
+  }, [link?.folderId, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function sendToDrive(target: Take, blob: Blob) {
+    setUploads((u) => ({ ...u, [target.id]: 0 }));
+    try {
+      const file = await saveToDrive(blob, `${target.name}.${extensionFor(target.mime)}`, "rehearsal", (f) => setUploads((u) => ({ ...u, [target.id]: f })));
+      commit((p) => ({ ...p, takes: p.takes.map((t) => (t.id === target.id ? { ...t, driveId: file.id } : t)) }));
+    } catch (e) {
+      setNotice(`Couldn't save ${target.name} to Drive (it's kept on this computer): ${e instanceof Error ? e.message : e}`);
+    } finally {
+      setUploads(({ [target.id]: _, ...rest }) => rest);
+    }
+  }
 
   // ---- uploading ----
   const fileInput = useRef<HTMLInputElement>(null);
@@ -60,13 +110,16 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
       commit((p) => ({ ...p, takes: [...p.takes, added] }));
       setVideoId(id);
       if (useProject.getState().project!.clips.length) void lineUp(added, file);
+      if (useProject.getState().project!.drive && useGoogle.getState().session) void sendToDrive(added, file);
     }
   }
 
   function removeVideo(target: Take) {
     const count = project.comments.filter((c) => c.takeId === target.id).length;
-    if (count && !window.confirm(`Delete ${target.name} and its ${count} comment${count > 1 ? "s" : ""}?`)) return;
+    const what = `${target.name}${count ? ` and its ${count} comment${count > 1 ? "s" : ""}` : ""}`;
+    if (target.driveId ? !window.confirm(`Take ${what} out of the app? The video stays in Drive.`) : count && !window.confirm(`Delete ${what}?`)) return;
     void deleteFile(target.fileKey);
+    if (target.driveId) hideFromApp(target.driveId);
     commit((p) => ({ ...p, takes: p.takes.filter((t) => t.id !== target.id), comments: p.comments.filter((c) => c.takeId !== target.id) }));
     setVideoId(null);
   }
@@ -81,16 +134,39 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   const [mirror, setMirror] = useState(false);
   const [frame, setFrame] = useState(1 / 30); // one frame's length, measured while the video plays
   const [size, setSize] = useState({ box: { width: 0, height: 0 }, video: { width: 16, height: 9 } });
+  const [loading, setLoading] = useState<{ fraction: number } | { error: string } | null>(null);
+  const [local, setLocal] = useState(true); // whether the open video is saved in this browser
 
   useEffect(() => {
     if (!take) return;
     let made: string | null = null;
     let cancelled = false;
-    void loadFile(take.fileKey).then((blob) => {
+    setLoading(null);
+    let downloaded = false;
+    void hasLocalCopy(take.fileKey).then((have) => {
+      if (cancelled) return;
+      downloaded = !have;
+      setLocal(have);
+      if (!have) setLoading({ fraction: 0 });
+      return getMedia(take, (fraction) => !cancelled && setLoading({ fraction }));
+    }).then(async (blob) => {
       if (cancelled || !blob) return;
+      setLoading(null);
+      setLocal(true);
       made = URL.createObjectURL(blob);
       setUrl(made);
-    });
+      // A video from Drive is lined up the first time it's downloaded (not every time it's opened: if its sound didn't
+      // match then, it's lined up by hand or with the button).
+      const now = useProject.getState().project!;
+      const current = now.takes.find((t) => t.id === take.id);
+      if (downloaded && current && current.driveId && current.synced === "unsynced" && now.clips.length) {
+        if (!current.duration) {
+          const duration = await videoDuration(blob);
+          commit((p) => ({ ...p, takes: p.takes.map((t) => (t.id === take.id ? { ...t, duration } : t)) }));
+        }
+        void lineUp({ ...current }, blob);
+      }
+    }).catch((e) => !cancelled && setLoading({ error: e instanceof Error ? e.message : String(e) }));
     setTime(0);
     setPlaying(false);
     setFrame(1 / 30);
@@ -189,6 +265,13 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
 
   const all = useMemo(() => project.comments.filter((c) => c.takeId === videoId).sort((a, b) => a.time - b.time || a.createdAt - b.createdAt), [project.comments, videoId]);
   const shown = all.filter((c) => (filter === "all" || (filter === "fixed") === c.fixed) && (!dancerFilter || c.dancerIds.includes(dancerFilter)));
+  // The stage map: where everyone is at the count the video is on, with the "show only" dancer picked out.
+  const [showMap, setShowMap] = useState(true);
+  const labels = useMemo(() => dancerLabels(project.dancers), [project.dancers]);
+  const { timed } = useMemo(() => timeFormations(project), [project]);
+  const plans = usePlans(project, timed);
+  const mapAt = take && take.synced !== "unsynced" ? take.start + time : null;
+  const stageShown = mapAt === null || !timed.length ? null : shownAt(project.dancers, timed, phaseAt(project, timed, mapAt), plans);
   const openCount = all.filter((c) => !c.fixed).length;
   const onFrame = (c: Comment) => Math.abs(c.time - time) < frame * 0.5;
   const marks = draft ? draft.marks : playing ? [] : shown.filter(onFrame).flatMap((c) => c.marks);
@@ -270,6 +353,48 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
 
   const where = label(time);
 
+  const videoRow = (t: Take) => {
+    const count = project.comments.filter((c) => c.takeId === t.id);
+    const open = count.filter((c) => !c.fixed).length;
+    return (
+      <li key={t.id} className={`take-row${t.id === videoId ? " selected" : ""}`} onClick={() => { if (t.id !== videoId) { setVideoId(t.id); setSelectedId(null); cancelComment(); } }}>
+        <div className="take-head">
+          <input
+            className="take-name"
+            defaultValue={t.name}
+            key={t.name}
+            aria-label="Video name"
+            onClick={(e) => e.stopPropagation()}
+            onBlur={(e) => e.target.value.trim() && e.target.value !== t.name && commit((p) => ({ ...p, takes: p.takes.map((x) => (x.id === t.id ? { ...x, name: e.target.value.trim() } : x)) }))}
+            onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+          />
+          <span className="muted small">{t.duration ? formatTime(t.duration) : ""}</span>
+        </div>
+        <p className="muted small">
+          {t.driveId && <span className="take-drive" title="In Drive"><Icon name="drive" size={13} /></span>}
+          {relativeDate(t.createdAt)}
+          {count.length > 0 && <> · {open ? `${open} to fix${count.length > open ? `, ${count.length - open} fixed` : ""}` : `all ${count.length} fixed`}</>}
+        </p>
+        {uploads[t.id] !== undefined && (
+          <div className="rh-progress"><span className="muted small">Saving to Drive… {Math.round(uploads[t.id] * 100)}%</span><div className="rh-progress-bar"><div style={{ width: `${uploads[t.id] * 100}%` }} /></div></div>
+        )}
+        {t.id === videoId && (
+          <div className="take-details" onClick={(e) => e.stopPropagation()}>
+            {project.clips.length > 0 && <LineUpControls take={t} blocks={blocks} syncing={syncing === t.id} onLineUp={() => void lineUp(t)} />}
+            <div className="row">
+              <a className="btn btn-sm" href={url ?? undefined} download={`${project.name} - ${t.name}.${extensionFor(t.mime)}`} aria-disabled={!url}><Icon name="download" size={15} /> Download</a>
+              <button className="btn btn-sm btn-ghost btn-danger" onClick={() => removeVideo(t)}><Icon name="trash" size={14} /> {t.driveId ? "Remove" : "Delete"}</button>
+            </div>
+            <div className="row">
+              {t.driveId && local && url && <button className="btn btn-sm btn-ghost" title="It downloads again from Drive when you open it" onClick={() => { void dropLocalCopy(t.fileKey); setLocal(false); setVideoId(null); }}>Free space on this computer</button>}
+              {!t.driveId && link && signedIn && url && uploads[t.id] === undefined && <button className="btn btn-sm btn-ghost" onClick={() => void getMedia(t).then((b) => b && sendToDrive(t, b))}><Icon name="drive" size={14} /> Save to Drive</button>}
+            </div>
+          </div>
+        )}
+      </li>
+    );
+  };
+
   return (
     <main
       className={`stage rehearsal-stage${dropping ? " is-dropping" : ""}`}
@@ -283,42 +408,37 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
             <button className="btn btn-sm" onClick={() => fileInput.current?.click()}><Icon name="cloud" size={15} /> Upload videos</button>
             <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
           </div>
+          {link && (
+            <div className="rh-drive">
+              <div className="rh-drive-head">
+                <Icon name="drive" size={14} />
+                <strong className="grow" title={link.folderName}>{link.folderName}</strong>
+                {signedIn && <button className="icon-btn" title="Check the folder for new videos" aria-label="Check Drive for new videos" disabled={checking} onClick={() => void checkDrive(true)}><Icon name="refresh" size={15} /></button>}
+              </div>
+              {!signedIn && <p className="muted small">Sign in with Google (the Drive button at the top) to get the folder's videos.</p>}
+              {checking && <p className="muted small">Checking Drive…</p>}
+            </div>
+          )}
           <h3 className="takes-title">Videos <span className="muted small">{videos.length}</span></h3>
-          <ul className="takes-list">
-            {[...videos].reverse().map((t) => {
-              const count = project.comments.filter((c) => c.takeId === t.id);
-              const open = count.filter((c) => !c.fixed).length;
+          {groups.length > 1 ? (
+            groups.map(({ folder, list }) => {
+              const open = openFolders.has(folder);
+              const toFix = list.reduce((n, t) => n + project.comments.filter((c) => c.takeId === t.id && !c.fixed).length, 0);
               return (
-                <li key={t.id} className={`take-row${t.id === videoId ? " selected" : ""}`} onClick={() => { if (t.id !== videoId) { setVideoId(t.id); setSelectedId(null); cancelComment(); } }}>
-                  <div className="take-head">
-                    <input
-                      className="take-name"
-                      defaultValue={t.name}
-                      key={t.name}
-                      aria-label="Video name"
-                      onClick={(e) => e.stopPropagation()}
-                      onBlur={(e) => e.target.value.trim() && e.target.value !== t.name && commit((p) => ({ ...p, takes: p.takes.map((x) => (x.id === t.id ? { ...x, name: e.target.value.trim() } : x)) }))}
-                      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                    />
-                    <span className="muted small">{formatTime(t.duration)}</span>
-                  </div>
-                  <p className="muted small">
-                    {relativeDate(t.createdAt)}
-                    {count.length > 0 && <> · {open ? `${open} to fix${count.length > open ? `, ${count.length - open} fixed` : ""}` : `all ${count.length} fixed`}</>}
-                  </p>
-                  {t.id === videoId && (
-                    <div className="take-details" onClick={(e) => e.stopPropagation()}>
-                      {project.clips.length > 0 && <LineUpControls take={t} blocks={blocks} syncing={syncing === t.id} onLineUp={() => void lineUp(t)} />}
-                      <div className="row">
-                        <a className="btn btn-sm" href={url ?? undefined} download={`${project.name} - ${t.name}.${extensionFor(t.mime)}`} aria-disabled={!url}><Icon name="download" size={15} /> Download</a>
-                        <button className="btn btn-sm btn-ghost btn-danger" onClick={() => removeVideo(t)}><Icon name="trash" size={14} /> Delete</button>
-                      </div>
-                    </div>
-                  )}
-                </li>
+                <section key={folder} className={`rh-folder${open ? " open" : ""}`}>
+                  <button className="rh-folder-head" aria-expanded={open} title={folder || "Videos added here"} onClick={() => toggleFolder(folder)}>
+                    <span className="rh-folder-caret" aria-hidden>▸</span>
+                    <span className="grow rh-folder-name">{folder || (link ? link.folderName : "Added here")}</span>
+                    {toFix > 0 && <span className="rh-folder-fix small">{toFix} to fix</span>}
+                    <span className="muted small">{list.length}</span>
+                  </button>
+                  {open && <ul className="takes-list">{list.map(videoRow)}</ul>}
+                </section>
               );
-            })}
-          </ul>
+            })
+          ) : (
+            <ul className="takes-list">{groups[0]?.list.map(videoRow)}</ul>
+          )}
           {!videos.length && <p className="muted small takes-empty">Upload videos from rehearsal. Each one is lined up with the music cut by its sound, so every comment lands on a count.</p>}
         </aside>
 
@@ -351,6 +471,18 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                   onAdd={(mark) => setDraft((d) => d && { ...d, marks: [...d.marks, mark] })}
                 />
                 {where && <span className="rh-where">{where}</span>}
+                {loading && (
+                  <div className="rh-loading">
+                    {"error" in loading ? (
+                      <p className="small">Couldn't download this video from Drive: {loading.error}</p>
+                    ) : (
+                      <>
+                        <p className="small">Downloading from Drive… {Math.round(loading.fraction * 100)}%</p>
+                        <div className="rh-progress-bar"><div style={{ width: `${loading.fraction * 100}%` }} /></div>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div className="rh-scrub" ref={scrub} onPointerDown={(e) => { if ((e.target as Element).closest(".rh-marker")) return; video.current?.pause(); scrub.current!.setPointerCapture(e.pointerId); scrubTo(e); }} onPointerMove={(e) => e.buttons === 1 && scrub.current!.hasPointerCapture(e.pointerId) && scrubTo(e)}>
@@ -396,14 +528,38 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                 {(["open", "fixed", "all"] as Filter[]).map((f) => <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{{ open: "To fix", fixed: "Fixed", all: "All" }[f]}</button>)}
               </div>
               {project.dancers.length > 0 && (
-                <select value={dancerFilter} onChange={(e) => setDancerFilter(e.target.value)} aria-label="Dancer">
-                  <option value="">Everyone</option>
-                  {project.dancers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                <select value={dancerFilter} onChange={(e) => setDancerFilter(e.target.value)} aria-label="Show only" title="Show only one dancer's comments, and pick them out on the stage map">
+                  <option value="">Show everyone</option>
+                  {project.dancers.map((d) => <option key={d.id} value={d.id}>Only {d.name}</option>)}
                 </select>
               )}
             </div>
             <label className="rh-author muted small">Your name <input value={author} placeholder="Shown on comments" onChange={(e) => { setAuthorState(e.target.value); setAuthor(e.target.value); }} /></label>
           </div>
+
+          {take && timed.length > 0 && project.dancers.length > 0 && (
+            <div className="rh-map">
+              <div className="rh-map-head">
+                <strong className="grow">Stage</strong>
+                {showMap && !stageShown && <span className="muted small">Line the video up to see the stage</span>}
+                <button className="link small" onClick={() => setShowMap(!showMap)}>{showMap ? "Hide" : "Show"}</button>
+              </div>
+              {showMap && stageShown && (
+                <StageView
+                  dancers={project.dancers}
+                  labels={labels}
+                  shown={stageShown}
+                  editable={false}
+                  selected={new Set()}
+                  snapStep={0}
+                  showNames={false}
+                  focus={dancerFilter || null}
+                  onSelect={(ids) => { const [id] = ids; if (id) setDancerFilter(id === dancerFilter ? "" : id); }}
+                  onDrop={() => {}}
+                />
+              )}
+            </div>
+          )}
 
           {draft && take && (
             <div className="comment-card comment-draft">

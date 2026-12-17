@@ -1,4 +1,4 @@
-import { loadFile } from "../storage";
+import { getMedia } from "../media";
 import type { Clip, Project, Source } from "../types";
 import { clipDuration, clipEnd, timelineDuration } from "../counts";
 import { dbToGain } from "../util";
@@ -118,12 +118,15 @@ class Engine {
     let pending = this.loading.get(source.id);
     if (!pending) {
       pending = (async () => {
-        const blob = await loadFile(source.fileKey);
-        if (!blob) return null;
+        const blob = await getMedia(source);
+        if (!blob) throw new Error("missing");
         const buffer = await this.decode(blob);
         this.remember(source.id, buffer);
         return buffer;
-      })().catch(() => null);
+      })().catch(() => {
+        this.loading.delete(source.id); // try again next time (e.g. after signing in to Google)
+        return null;
+      });
       this.loading.set(source.id, pending);
     }
     return pending;
