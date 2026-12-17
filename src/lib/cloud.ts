@@ -360,7 +360,7 @@ export function startSync(id: string) {
     if (entry && now - entry.at < 2 * 60_000) entry = { ...entry, at: now, changes: mergeChanges(entry.changes, changes) };
     else entry = { id: uid("h_"), by: { email: me.email, name: me.name }, at: now, changes: mergeChanges([], changes) };
     const { id: entryId, ...data } = entry;
-    void setDoc(doc(db, "dances", id, "history", entryId), data).catch(() => undefined);
+    void setDoc(doc(db, "dances", id, "history", entryId), data).catch((e) => console.warn("Groovy: couldn't save the history", e));
   }
   useSync.setState({ id, status: "syncing", error: null });
 
@@ -543,7 +543,7 @@ export function startSync(id: string) {
     if (seeAll && role !== null) {
       unsubs.push(onSnapshot(query(collection(db, "dances", id, "history"), orderBy("at", "desc"), limit(300)), (snap) => {
         useSync.setState({ history: snap.docs.map((x) => ({ id: x.id, ...(x.data() as Omit<HistoryEntry, "id">) })) });
-      }, () => undefined));
+      }, (e) => console.warn("Groovy: couldn't read the history", e)));
     }
     const got = { comments: false, replies: false };
     const commentsIn = () => {
