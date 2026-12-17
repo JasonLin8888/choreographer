@@ -148,11 +148,13 @@ function OwnerSettings({ project }: { project: Project }) {
 
   const toggleStage = (id: StageId) => void run(() => updateSharing(project.id, { dancersSee: dancersSee.includes(id) ? dancersSee.filter((s) => s !== id) : ALL_STAGES.filter((s) => s === id || dancersSee.includes(s)) }));
 
-  const mailto = () => {
-    const to = Object.keys(people).join(",");
-    const body = `Here's “${project.name}” in Groovy: ${shareLink(project.id)}\n\nSign in with the Google account this email was sent to.`;
-    return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`“${project.name}” on Groovy`)}&body=${encodeURIComponent(body)}`;
+  // Groovy doesn't send email itself: a Gmail draft to everyone invited (everyone here uses Google), or the message to copy.
+  const message = `Here's “${project.name}” in Groovy: ${shareLink(project.id)}\n\nOpen it and sign in with the Google account this email was sent to.`;
+  const gmail = () => {
+    const params = new URLSearchParams({ view: "cm", fs: "1", to: Object.keys(people).join(","), su: `“${project.name}” on Groovy`, body: message });
+    return `https://mail.google.com/mail/?${params}`;
   };
+  const [copied, setCopied] = useState(false);
 
   return (
     <>
@@ -170,7 +172,11 @@ function OwnerSettings({ project }: { project: Project }) {
           )}
           <button className="btn btn-primary btn-sm" disabled={!email.trim()} onClick={invite}>Invite</button>
         </div>
-        <p className="muted small">Groovy doesn't send emails: after inviting, send people the link (or <a className="link" href={mailto()}>email it to everyone</a>).</p>
+        <p className="muted small">Groovy doesn't send emails: after inviting, send people the link.</p>
+        <div className="row">
+          <a className="btn btn-sm" href={gmail()} target="_blank" rel="noreferrer" aria-disabled={!Object.keys(people).length}><Icon name="arrow" size={15} /> Email everyone with Gmail</a>
+          <button className="btn btn-sm btn-ghost" onClick={() => void navigator.clipboard.writeText(message).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); })}>{copied ? "Message copied" : "Copy invite message"}</button>
+        </div>
       </div>
 
       {requests.length > 0 && (
