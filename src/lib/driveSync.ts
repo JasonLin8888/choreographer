@@ -23,21 +23,25 @@ export function unlinkFolder() {
 
 export const isVideoFromRehearsal = (f: DriveFile) => f.appKind !== "final";
 
-// Add the linked folder's videos (and its subfolders') that aren't in Rehearsal yet (they download when opened). Returns how many were added.
-export async function syncVideos(): Promise<number> {
+// The linked folder's videos (and its subfolders') that aren't in Rehearsal yet, newest first, to pick from. Videos
+// taken out of the app ("Remove") and final exports aren't offered.
+export async function newVideos(): Promise<DriveFile[]> {
   const link = project().drive;
-  if (!link) return 0;
+  if (!link) return [];
   const files = await listFolder(link.folderId, "video");
   const p = project();
   const known = new Set([...p.takes.map((t) => t.driveId), ...(p.drive?.hidden ?? [])]);
-  const added: Take[] = files
-    .filter((f) => !known.has(f.id) && isVideoFromRehearsal(f))
-    .map((f) => {
-      const id = uid("t_");
-      return { id, name: f.name.replace(/\.[^.]+$/, ""), folder: f.folder, fileKey: `take_${id}`, mime: f.mimeType, duration: f.duration ?? 0, start: 0, origin: "uploaded", kind: "rehearsal", synced: "unsynced", createdAt: f.modifiedTime ? Date.parse(f.modifiedTime) : Date.now(), driveId: f.id };
-    });
+  return files.filter((f) => !known.has(f.id) && isVideoFromRehearsal(f)).sort((a, b) => Date.parse(b.modifiedTime ?? "0") - Date.parse(a.modifiedTime ?? "0"));
+}
+
+// Add picked Drive videos to Rehearsal (each downloads when it's first opened). Returns the new takes.
+export function addVideos(files: DriveFile[]): Take[] {
+  const added: Take[] = files.map((f) => {
+    const id = uid("t_");
+    return { id, name: f.name.replace(/\.[^.]+$/, ""), folder: f.folder, fileKey: `take_${id}`, mime: f.mimeType, duration: f.duration ?? 0, start: 0, origin: "uploaded", kind: "rehearsal", synced: "unsynced", createdAt: f.modifiedTime ? Date.parse(f.modifiedTime) : Date.now(), driveId: f.id };
+  });
   if (added.length) commit((p) => ({ ...p, takes: [...p.takes, ...added] }));
-  return added.length;
+  return added;
 }
 
 // The app's own files (songs, uploads, exports) go in a "Groovy" folder inside the linked folder, so they don't mix

@@ -711,3 +711,19 @@ video { dynamic-range-limit: standard; filter: contrast(1.001); }
 .access-screen p { margin: 0; }
 .project-shared { display: inline-flex; margin-left: 6px; color: var(--accent); vertical-align: -2px; }
 .fixed-btn:disabled { cursor: default; opacity: .85; }
+
+/* Rehearsal: adding videos from the Drive folder */
+.rh-new-count { margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; }
+.rh-drop:disabled { cursor: default; }
+.rh-drop:disabled:hover { border-color: var(--line-2); }
+.picker { width: min(640px, 100%); gap: 10px; }
+.picker-search { height: 34px; }
+.picker-list { max-height: 52vh; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.picker-list section + section { border-top: 1px solid var(--line); }
+.picker-list ul { margin: 0; padding: 0 0 6px; list-style: none; }
+.picker-folder { position: sticky; top: 0; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel-2); font-size: 13px; cursor: pointer; }
+.picker-file { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 34px; font-size: 13px; cursor: pointer; }
+.picker-file:hover { background: var(--panel-2); }
+.picker-date { min-width: 74px; text-align: right; }
+.picker-foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.picker-list > .muted { padding: 12px; margin: 0; }

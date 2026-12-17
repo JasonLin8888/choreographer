@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { saveSongs } from "../lib/driveSync";
 import { go } from "../App";
 import { DriveButton } from "../components/DrivePanel";
 import { ShareButton } from "../components/SharePanel";
 import { canEdit, fetchDance, NeedsSignIn, requestAccess, startSync, stopSync, useSync } from "../lib/cloud";
 import { firebaseConfigured } from "../lib/firebase";
 import { signIn, useGoogle } from "../lib/google/auth";
+import { hasLocalCopy } from "../lib/media";
 import { Icon } from "../components/Icon";
 import { engine } from "../lib/audio/engine";
 import { migrate } from "../lib/project";
@@ -68,6 +70,29 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
       close();
     };
   }, [id, open, close, attempt]);
+
+  // A shared dance's songs have to be in Drive for anyone else to hear them: a choreographer's songs are saved to the
+  // dance's Drive folder on their own, and everyone's browser loads songs again when one arrives in Drive.
+  const shared = Boolean(project?.share);
+  const mayEdit = canEdit(project?.share?.role);
+  const unsavedSongs = project?.sources.filter((s) => !s.driveId).length ?? 0;
+  const songsSaving = useRef(false);
+  const [songError, setSongError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!shared || !mayEdit || !project?.drive || !signedIn || !unsavedSongs || songsSaving.current) return;
+    songsSaving.current = true;
+    saveSongs().then(() => setSongError(null), (e) => setSongError(e instanceof Error ? e.message : String(e))).finally(() => { songsSaving.current = false; });
+  }, [shared, mayEdit, project?.drive, signedIn, unsavedSongs]);
+  useEffect(() => {
+    project?.sources.forEach((source) => void engine.load(source));
+  }, [project?.sources]);
+  const [missingSongs, setMissingSongs] = useState(0);
+  useEffect(() => {
+    if (!shared || mayEdit || !project) return setMissingSongs(0);
+    let cancelled = false;
+    Promise.all(project.sources.map((s) => (s.driveId ? true : hasLocalCopy(s.fileKey)))).then((have) => !cancelled && setMissingSongs(have.filter((h) => !h).length));
+    return () => { cancelled = true; };
+  }, [shared, mayEdit, project?.sources]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The address picks the stage; remember it so the project reopens there. Dancers and viewers only get the stages the
   // owner lets them see.
@@ -176,6 +201,18 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
         </div>
       )}
       {project.share && sync.error && <div className="share-banner is-error"><span>{sync.error}</span></div>}
+      {shared && mayEdit && unsavedSongs > 0 && (!project.drive || songError) && (
+        <div className="share-banner is-error">
+          <Icon name="music" size={15} />
+          <span>{songError ? `Couldn't save the music to Drive: ${songError}` : `Only you can hear the music: ${unsavedSongs > 1 ? "the songs are" : "the song is"} only on this computer. Link the troupe's Drive folder (the Drive button) and Groovy saves ${unsavedSongs > 1 ? "them" : "it"} there for everyone.`}</span>
+        </div>
+      )}
+      {missingSongs > 0 && (
+        <div className="share-banner is-error">
+          <Icon name="music" size={15} />
+          <span>The music isn't in Drive yet ({missingSongs > 1 ? `${missingSongs} songs are` : "the song is"} only on {project.share?.owner}'s computer), so it can't play here. It will once they link the dance to Drive.</span>
+        </div>
+      )}
       {current === "music" ? <MusicStage onNext={() => setStage("cut")} />
         : current === "cut" ? <CutStage onNext={() => setStage("notes")} onAddMusic={() => setStage("music")} />
         : current === "notes" ? <NotesStage onNext={() => setStage("record")} onEditCut={() => setStage("cut")} />

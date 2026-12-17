@@ -66,12 +66,13 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
 10. **Google Drive** (sharing, part 1):
    - Sign in with Google (the Drive button at the top). A small sign-in server keeps you signed in until you sign out and quietly renews Drive access every hour.
    - Then link a dance to the troupe's Drive folder by pasting its link. Linking adds nothing to the folder.
-   - Rehearsal adds the folder's new videos on its own, including those in folders inside it (refresh to check again), and lists them grouped by folder, newest first. Each one downloads when it's opened, with a progress bar, and is lined up with the music the first time; a line-up by sound is only kept when the sounds really match.
+   - Rehearsal's "Add from Drive" lists the folder's videos that aren't in the dance yet, including those in folders inside it, grouped by folder and newest first; the button shows how many are new. Pick some (or a whole folder) to add them. Videos aren't uploaded from the computer, so everyone the dance is shared with can watch them. The list in Rehearsal is grouped by folder too. Each one downloads when it's opened, with a progress bar, and is lined up with the music the first time; a line-up by sound is only kept when the sounds really match.
    - The app's own files (songs saved with "Save to Drive", videos uploaded in the app, final exports) go into a "Groovy" folder inside the linked folder, so they stay apart from the troupe's videos. If Drive doesn't let you add files to the folder, the app saves into a folder of its own in your Drive.
    - Downloaded videos are kept in the browser; "Free space on this computer" drops the copy (it downloads again when opened). Removing a Drive video takes it out of the app but leaves it in Drive.
 11. **Show only** (Rehearsal): pick a dancer to see only the comments that tag them, and a small stage map of the formation at the video's count, with that dancer picked out and everyone else grayed. Click a dancer on the map to pick them.
 
 12. **Sharing** (part 2a), like Google Docs:
+   - A shared dance's songs are saved to its Drive folder on their own, so everyone can hear the music; a banner says when they can't be yet.
    - The Share button puts the dance in Firebase. It starts private: invite people by email as co-choreographer (edits everything), assistant choreographer (comments; suggestions later), dancer (comments, and replies to comments that tag them; matched to their name in the cast), or viewer. Or let anyone with the link view or comment.
    - Someone who opens the link without access can request it; the owner lets them in from the Share screen. Dances shared with you are listed on the home screen.
    - The owner picks which stages dancers and viewers can open. Notes and the final edit are stored apart, so hiding them really hides them.
