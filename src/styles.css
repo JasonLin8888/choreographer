@@ -29,6 +29,7 @@ h1, h2, h3 { margin: 0; font-weight: 650; letter-spacing: -.01em; }
 
 /* ---------- buttons and controls ---------- */
 .btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--panel-2); font-weight: 550; white-space: nowrap; }
+a.btn { color: inherit; text-decoration: none; }
 .btn:hover:not(:disabled) { border-color: #55556a; background: #272733; }
 .btn-primary { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
 .btn-primary:hover:not(:disabled) { border-color: #ffc864; background: #ffc864; }

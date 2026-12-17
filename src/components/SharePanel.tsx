@@ -174,8 +174,8 @@ function OwnerSettings({ project }: { project: Project }) {
         </div>
         <p className="muted small">Groovy doesn't send emails: after inviting, send people the link.</p>
         <div className="row">
-          <a className="btn btn-sm" href={gmail()} target="_blank" rel="noreferrer" aria-disabled={!Object.keys(people).length}><Icon name="arrow" size={15} /> Email everyone with Gmail</a>
-          <button className="btn btn-sm btn-ghost" onClick={() => void navigator.clipboard.writeText(message).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); })}>{copied ? "Message copied" : "Copy invite message"}</button>
+          <a className="btn btn-sm" href={gmail()} target="_blank" rel="noreferrer" aria-disabled={!Object.keys(people).length}><Icon name="external" size={15} /> Email everyone with Gmail</a>
+          <button className="btn btn-sm" onClick={() => void navigator.clipboard.writeText(message).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1800); })}><Icon name="copy" size={15} /> {copied ? "Message copied" : "Copy invite message"}</button>
         </div>
       </div>
 
