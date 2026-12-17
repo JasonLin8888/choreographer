@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { splitTags, tagQuery } from "../../lib/comments";
-import type { Comment, Dancer } from "../../lib/types";
+import type { Comment, Dancer, Reply } from "../../lib/types";
 import { relativeDate } from "../../lib/util";
 import { Avatar } from "../notes/NoteCard";
 
@@ -125,9 +125,13 @@ interface CardProps {
   onDelete: () => void;
   onReply: (text: string) => void;
   onDeleteReply: (id: string) => void;
+  // What this person may do (in a shared dance, it depends on their role and who wrote what).
+  can?: { fix: boolean; change: boolean; reply: boolean; deleteReply: (reply: Reply) => boolean };
 }
 
-export function CommentCard({ comment, anchor, dancers, author, selected, now, onSelect, onToggleFixed, onEdit, onDelete, onReply, onDeleteReply }: CardProps) {
+const EVERYTHING = { fix: true, change: true, reply: true, deleteReply: () => true };
+
+export function CommentCard({ comment, anchor, dancers, author, selected, now, onSelect, onToggleFixed, onEdit, onDelete, onReply, onDeleteReply, can = EVERYTHING }: CardProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const [reply, setReply] = useState("");
   const card = useRef<HTMLElement>(null);
@@ -150,9 +154,10 @@ export function CommentCard({ comment, anchor, dancers, author, selected, now, o
           <span className="muted small">{relativeDate(comment.createdAt)}</span>
         </div>
         <button
+          disabled={!can.fix}
           className={`fixed-btn${comment.fixed ? " on" : ""}`}
           aria-pressed={comment.fixed}
-          title={comment.fixed ? `Fixed${comment.fixedBy ? ` (checked by ${comment.fixedBy})` : ""}. Click to reopen.` : "Mark as fixed"}
+          title={!can.fix ? (comment.fixed ? `Fixed${comment.fixedBy ? ` (checked by ${comment.fixedBy})` : ""}` : "Not fixed yet. The choreographer checks it off.") : comment.fixed ? `Fixed${comment.fixedBy ? ` (checked by ${comment.fixedBy})` : ""}. Click to reopen.` : "Mark as fixed"}
           onClick={(e) => { e.stopPropagation(); onToggleFixed(); }}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7" /></svg>
@@ -185,18 +190,18 @@ export function CommentCard({ comment, anchor, dancers, author, selected, now, o
                 <p className="small"><strong>{r.author}</strong> <span className="muted">{relativeDate(r.createdAt)}</span></p>
                 <p className="note-text"><TaggedText text={r.text} dancers={dancers} /></p>
               </div>
-              {selected && <button className="icon-btn reply-delete" title="Delete reply" aria-label="Delete reply" onClick={(e) => { e.stopPropagation(); onDeleteReply(r.id); }}><Icon name="x" size={13} /></button>}
+              {selected && can.deleteReply(r) && <button className="icon-btn reply-delete" title="Delete reply" aria-label="Delete reply" onClick={(e) => { e.stopPropagation(); onDeleteReply(r.id); }}><Icon name="x" size={13} /></button>}
             </li>
           ))}
         </ul>
       )}
 
-      {selected && editing === null && (
+      {selected && editing === null && (can.reply || can.change) && (
         <div className="comment-foot" onClick={(e) => e.stopPropagation()}>
-          <TagInput value={reply} onChange={setReply} dancers={dancers} placeholder={`Reply as ${author}`} rows={1} onSubmit={sendReply} onCancel={() => setReply("")} />
+          {can.reply && <TagInput value={reply} onChange={setReply} dancers={dancers} placeholder={`Reply as ${author}`} rows={1} onSubmit={sendReply} onCancel={() => setReply("")} />}
           <div className="note-editor-actions">
-            <button className="icon-btn" title="Edit" aria-label="Edit comment" onClick={() => setEditing(comment.text)}><Icon name="pencil" size={15} /></button>
-            <button className="icon-btn" title="Delete" aria-label="Delete comment" onClick={onDelete}><Icon name="trash" size={15} /></button>
+            {can.change && <button className="icon-btn" title="Edit" aria-label="Edit comment" onClick={() => setEditing(comment.text)}><Icon name="pencil" size={15} /></button>}
+            {can.change && <button className="icon-btn" title="Delete" aria-label="Delete comment" onClick={onDelete}><Icon name="trash" size={15} /></button>}
             <span className="muted small" />
             {reply.trim() && <button className="btn btn-sm btn-primary" onClick={sendReply}>Reply</button>}
           </div>

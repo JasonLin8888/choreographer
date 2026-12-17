@@ -7,11 +7,12 @@ import { dancerLabels, phaseAt, shownAt, timeFormations } from "../lib/blocking"
 import { timelineDuration } from "../lib/counts";
 import { hideFromApp, saveToDrive, syncVideos } from "../lib/driveSync";
 import { useGoogle } from "../lib/google/auth";
+import { canComment, canEdit, useSync } from "../lib/cloud";
 import { dropLocalCopy, getMedia, hasLocalCopy } from "../lib/media";
 import { buildScript, momentLabel } from "../lib/script";
 import { deleteFile, saveFile } from "../lib/storage";
 import { useProject } from "../lib/store";
-import type { Comment, Mark, Take } from "../lib/types";
+import type { Comment, Mark, Reply, Take } from "../lib/types";
 import { clamp, formatPrecise, formatTime, relativeDate, uid } from "../lib/util";
 import { extensionFor, videoDuration } from "../lib/video";
 import { CommentCard, TagInput } from "./rehearsal/CommentCard";
@@ -62,7 +63,24 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   const [notice, setNotice] = useState<string | null>(null);
   const { syncing, lineUp } = useLineUp(setNotice);
   const [author, setAuthorState] = useState(getAuthor);
-  const me = author.trim() || "Choreographer";
+  // In a shared dance, people write as their Google account, and what they may do depends on their role.
+  const share = project.share ?? null;
+  const googleUser = useGoogle((s) => s.session?.user);
+  const myEmail = share ? googleUser?.email.toLowerCase() : undefined;
+  const me = share ? googleUser?.name ?? "Me" : author.trim() || "Choreographer";
+  const editor = canEdit(share?.role);
+  const commenter = canComment(share?.role) && (!share || Boolean(myEmail));
+  const team = editor || share?.role === "assistant";
+  const myDancer = useSync((s) => (myEmail ? s.people[myEmail]?.dancerId : undefined));
+  const may = (c: Comment) => {
+    const mine = !share || c.authorEmail === myEmail;
+    return {
+      fix: editor,
+      change: editor || (commenter && mine),
+      reply: commenter && (team || mine || Boolean(myDancer && c.dancerIds.includes(myDancer))),
+      deleteReply: (r: Reply) => editor || (Boolean(myEmail) && r.authorEmail === myEmail),
+    };
+  };
 
   useEffect(() => () => engine.pause(), []);
 
@@ -83,7 +101,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
     }
   }
   useEffect(() => {
-    if (link && signedIn) void checkDrive();
+    if (link && signedIn && editor) void checkDrive();
   }, [link?.folderId, signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function sendToDrive(target: Take, blob: Blob) {
@@ -102,6 +120,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [dropping, setDropping] = useState(false);
   async function upload(files: FileList | File[] | null) {
+    if (!editor) return setNotice("Only the choreographers can add videos to this dance.");
     for (const file of Array.from(files ?? [])) {
       if (!file.type.startsWith("video/")) {
         setNotice(`${file.name} isn't a video.`);
@@ -288,7 +307,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   const anchor = (t: number) => [formatPrecise(t), label(t)].filter(Boolean).join(" · ");
 
   const startComment = () => {
-    if (!take || !url) return;
+    if (!take || !url || !commenter) return;
     video.current?.pause();
     setSelectedId(null);
     setDraft((d) => d ?? { text: "", marks: [] });
@@ -300,7 +319,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   const saveComment = () => {
     if (!draft || !take || (!draft.text.trim() && !draft.marks.length)) return;
     const now = Date.now();
-    const comment: Comment = { id: uid("c_"), takeId: take.id, time, text: draft.text.trim(), author: me, createdAt: now, updatedAt: now, marks: draft.marks, dancerIds: taggedIds(draft.text, project.dancers), fixed: false, replies: [] };
+    const comment: Comment = { id: uid("c_"), takeId: take.id, time, text: draft.text.trim(), author: me, authorEmail: myEmail, createdAt: now, updatedAt: now, marks: draft.marks, dancerIds: taggedIds(draft.text, project.dancers), fixed: false, replies: [] };
     commit((p) => ({ ...p, comments: [...p.comments, comment] }));
     if (filter === "fixed") setFilter("open");
     setSelectedId(comment.id);
@@ -368,6 +387,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
             defaultValue={t.name}
             key={t.name}
             aria-label="Video name"
+            readOnly={!editor}
             onClick={(e) => e.stopPropagation()}
             onBlur={(e) => e.target.value.trim() && e.target.value !== t.name && commit((p) => ({ ...p, takes: p.takes.map((x) => (x.id === t.id ? { ...x, name: e.target.value.trim() } : x)) }))}
             onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
@@ -384,14 +404,14 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
         )}
         {t.id === videoId && (
           <div className="take-details" onClick={(e) => e.stopPropagation()}>
-            {project.clips.length > 0 && <LineUpControls take={t} blocks={blocks} syncing={syncing === t.id} onLineUp={() => void lineUp(t)} />}
+            {project.clips.length > 0 && editor && <LineUpControls take={t} blocks={blocks} syncing={syncing === t.id} onLineUp={() => void lineUp(t)} />}
             <div className="row">
               <a className="btn btn-sm" href={url ?? undefined} download={`${project.name} - ${t.name}.${extensionFor(t.mime)}`} aria-disabled={!url}><Icon name="download" size={15} /> Download</a>
-              <button className="btn btn-sm btn-ghost btn-danger" onClick={() => removeVideo(t)}><Icon name="trash" size={14} /> {t.driveId ? "Remove" : "Delete"}</button>
+              {editor && <button className="btn btn-sm btn-ghost btn-danger" onClick={() => removeVideo(t)}><Icon name="trash" size={14} /> {t.driveId ? "Remove" : "Delete"}</button>}
             </div>
             <div className="row">
               {t.driveId && local && url && <button className="btn btn-sm btn-ghost" title="It downloads again from Drive when you open it" onClick={() => { void dropLocalCopy(t.fileKey); setLocal(false); setVideoId(null); }}>Free space on this computer</button>}
-              {!t.driveId && link && signedIn && url && uploads[t.id] === undefined && <button className="btn btn-sm btn-ghost" onClick={() => void getMedia(t).then((b) => b && sendToDrive(t, b))}><Icon name="drive" size={14} /> Save to Drive</button>}
+              {!t.driveId && link && signedIn && editor && url && uploads[t.id] === undefined && <button className="btn btn-sm btn-ghost" onClick={() => void getMedia(t).then((b) => b && sendToDrive(t, b))}><Icon name="drive" size={14} /> Save to Drive</button>}
             </div>
           </div>
         )}
@@ -408,16 +428,18 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
     >
       <div className="rehearsal-body">
         <aside className="takes-panel rh-videos" aria-label="Rehearsal videos">
-          <div className="takes-actions single">
-            <button className="btn btn-sm" onClick={() => fileInput.current?.click()}><Icon name="cloud" size={15} /> Upload videos</button>
-            <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
-          </div>
+          {editor && (
+            <div className="takes-actions single">
+              <button className="btn btn-sm" onClick={() => fileInput.current?.click()}><Icon name="cloud" size={15} /> Upload videos</button>
+              <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
+            </div>
+          )}
           {link && (
             <div className="rh-drive">
               <div className="rh-drive-head">
                 <Icon name="drive" size={14} />
                 <strong className="grow" title={link.folderName}>{link.folderName}</strong>
-                {signedIn && <button className="icon-btn" title="Check the folder for new videos" aria-label="Check Drive for new videos" disabled={checking} onClick={() => void checkDrive(true)}><Icon name="refresh" size={15} /></button>}
+                {signedIn && editor && <button className="icon-btn" title="Check the folder for new videos" aria-label="Check Drive for new videos" disabled={checking} onClick={() => void checkDrive(true)}><Icon name="refresh" size={15} /></button>}
               </div>
               {!signedIn && <p className="muted small">Sign in with Google (the Drive button at the top) to get the folder's videos.</p>}
               {checking && <p className="muted small">Checking Drive…</p>}
@@ -511,7 +533,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                 </div>
                 <button className={`toggle${mirror ? " toggle-on" : ""}`} aria-pressed={mirror} onClick={() => setMirror(!mirror)}>Mirror <kbd>M</kbd></button>
                 <span className="grow" />
-                <button className="btn btn-primary" onClick={startComment} disabled={!!draft || !url}><Icon name="note" size={16} /> Comment on this frame <kbd>C</kbd></button>
+                <button className="btn btn-primary" onClick={startComment} disabled={!!draft || !url || !commenter} title={commenter ? undefined : "You can view this dance but not comment"}><Icon name="note" size={16} /> Comment on this frame <kbd>C</kbd></button>
               </div>
             </>
           ) : (
@@ -538,7 +560,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                 </select>
               )}
             </div>
-            <label className="rh-author muted small">Your name <input value={author} placeholder="Shown on comments" onChange={(e) => { setAuthorState(e.target.value); setAuthor(e.target.value); }} /></label>
+            {!share && <label className="rh-author muted small">Your name <input value={author} placeholder="Shown on comments" onChange={(e) => { setAuthorState(e.target.value); setAuthor(e.target.value); }} /></label>}
           </div>
 
           {take && timed.length > 0 && project.dancers.length > 0 && (
@@ -609,8 +631,9 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                 onToggleFixed={() => change(c.id, (x) => ({ ...x, fixed: !x.fixed, fixedBy: x.fixed ? undefined : me }))}
                 onEdit={(text) => change(c.id, (x) => ({ ...x, text, dancerIds: taggedIds([text, ...x.replies.map((r) => r.text)].join("\n"), project.dancers), updatedAt: Date.now() }))}
                 onDelete={() => { commit((p) => ({ ...p, comments: p.comments.filter((x) => x.id !== c.id) })); setSelectedId(null); }}
-                onReply={(text) => change(c.id, (x) => ({ ...x, replies: [...x.replies, { id: uid("r_"), text, author: me, createdAt: Date.now() }], dancerIds: [...new Set([...x.dancerIds, ...taggedIds(text, project.dancers)])] }))}
+                onReply={(text) => change(c.id, (x) => ({ ...x, replies: [...x.replies, { id: uid("r_"), text, author: me, authorEmail: myEmail, createdAt: Date.now() }], dancerIds: [...new Set([...x.dancerIds, ...taggedIds(text, project.dancers)])] }))}
                 onDeleteReply={(id) => change(c.id, (x) => ({ ...x, replies: x.replies.filter((r) => r.id !== id) }))}
+                can={may(c)}
               />
             ))}
             {take && !shown.length && !draft && (

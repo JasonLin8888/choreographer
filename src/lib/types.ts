@@ -100,6 +100,19 @@ export interface Project {
   comments: Comment[];
   edit: FinalEdit | null;
   drive: DriveLink | null;
+  share?: ShareInfo | null; // set when the dance is shared (kept in Firebase; this browser keeps a copy)
+}
+
+// Who can do what in a shared dance. owner: the choreographer who shared it. co: a co-choreographer (edits everything).
+// assistant: an assistant choreographer (comments now; suggests changes for the owner to approve, later). dancer: sees
+// the stages the owner allows and comments (replies only to comments that tag them). viewer: sees, doesn't comment.
+export type Role = "owner" | "co" | "assistant" | "dancer" | "viewer";
+
+export interface ShareInfo {
+  role: Role; // this person's role
+  owner: string; // the owner's name
+  dancersSee: StageId[]; // the stages dancers and viewers can open
+  syncedAt: number; // when this copy last matched the shared dance (this browser only)
 }
 
 // The Google Drive folder a dance is linked to: where the troupe's rehearsal videos are. New videos there show up in
@@ -175,6 +188,7 @@ export interface Reply {
   id: string;
   text: string;
   author: string;
+  authorEmail?: string; // in a shared dance: who wrote it
   createdAt: number;
 }
 
@@ -186,6 +200,7 @@ export interface Comment {
   time: number;
   text: string;
   author: string;
+  authorEmail?: string; // in a shared dance: who wrote it
   createdAt: number;
   updatedAt: number;
   marks: Mark[];

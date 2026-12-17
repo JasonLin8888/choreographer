@@ -678,3 +678,35 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
    keeps Chrome from handing a playing video straight to the screen and taking it back when it pauses, ends, or
    something on top changes: each switch flashed black or white, and HDR was only toned down on one of the two paths. */
 video { dynamic-range-limit: standard; filter: contrast(1.001); }
+
+/* ---------- sharing ---------- */
+.share-btn.is-shared { border-color: rgb(242 184 75 / .45); color: var(--accent); }
+.modal-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: start center; padding: 8vh 16px 16px; overflow-y: auto; background: rgb(0 0 0 / .55); }
+.modal { width: min(560px, 100%); display: grid; gap: 4px; padding: 18px 20px 20px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); box-shadow: 0 20px 60px rgb(0 0 0 / .55); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.modal-head h2 { margin: 0; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-section { display: grid; gap: 8px; padding: 12px 0 4px; border-top: 1px solid var(--line); }
+.modal-head + .share-section { border-top: 0; }
+.share-section h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
+.share-section p { margin: 0; }
+.share-invite { display: flex; flex-wrap: wrap; gap: 6px; }
+.share-invite input { flex: 1 1 200px; min-width: 0; height: 32px; }
+.share-dialog select { height: 32px; max-width: 190px; }
+.share-people { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.share-people li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.share-who { display: flex; align-items: center; gap: 10px; flex: 1 1 200px; min-width: 0; }
+.share-who > div { min-width: 0; }
+.share-who strong, .share-who p { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-role-fixed { padding: 0 8px; }
+.share-general { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.share-stages { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.share-stage { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.share-foot { display: flex; justify-content: space-between; align-items: center; padding-top: 14px; }
+.share-warning { padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); }
+.share-error { color: var(--danger); }
+.share-banner { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: 1px solid var(--line); background: var(--accent-soft); font-size: 12.5px; flex: none; }
+.share-banner.is-error { background: rgb(255 107 107 / .14); color: var(--danger); }
+.access-screen { max-width: 440px; margin: 0 auto; justify-items: center; }
+.access-screen p { margin: 0; }
+.project-shared { display: inline-flex; margin-left: 6px; color: var(--accent); vertical-align: -2px; }
+.fixed-btn:disabled { cursor: default; opacity: .85; }

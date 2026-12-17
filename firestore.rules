@@ -1,0 +1,92 @@
+rules_version = '2';
+
+// Who may read and change shared dances (see src/lib/cloud.ts for the documents). Paste into the Firebase console:
+// Firestore Database > Rules > Publish.
+//
+// Roles: the owner shares the dance; people are invited by email as co (co-choreographer: edits everything),
+// assistant (comments; suggestions later), dancer (comments, replies only where tagged), or viewer. "Anyone with the
+// link" makes everyone else signed in a viewer or a commenter (like a dancer).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email != null && request.auth.token.email_verified == true;
+    }
+    function me() {
+      return request.auth.token.email.lower();
+    }
+    function danceData(id) {
+      return get(/databases/$(database)/documents/dances/$(id)).data;
+    }
+    function roleIn(d) {
+      return !signedIn() ? 'none'
+        : d.owner == request.auth.uid ? 'owner'
+        : me() in d.people ? d.people[me()].role
+        : d.link == 'comment' ? 'dancer'
+        : d.link == 'view' ? 'viewer'
+        : 'none';
+    }
+    function role(id) {
+      return roleIn(danceData(id));
+    }
+    function isEditor(r) {
+      return r == 'owner' || r == 'co';
+    }
+    function isTeam(r) {
+      return r == 'owner' || r == 'co' || r == 'assistant';
+    }
+    function canComment(r) {
+      return r == 'owner' || r == 'co' || r == 'assistant' || r == 'dancer';
+    }
+
+    match /dances/{id} {
+      allow get: if roleIn(resource.data) != 'none';
+      // "Shared with me": only dances that list my email.
+      allow list: if signedIn() && me() in resource.data.emails;
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid;
+      // The owner changes anything but who owns it; a co-choreographer changes the dance, not who has access.
+      allow update: if (roleIn(resource.data) == 'owner' && request.resource.data.owner == resource.data.owner)
+        || (roleIn(resource.data) == 'co'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['project', 'name', 'rev', 'client', 'updatedBy', 'updatedAt']));
+      allow delete: if roleIn(resource.data) == 'owner';
+
+      // Notes and the final edit: the choreography team always; dancers and viewers when the owner lets them see that stage.
+      match /parts/{part} {
+        allow read: if isTeam(role(id)) || (role(id) != 'none' && part in danceData(id).dancersSee);
+        allow write: if isEditor(role(id));
+      }
+
+      match /comments/{comment} {
+        allow read: if role(id) != 'none';
+        allow create: if canComment(role(id)) && request.resource.data.authorEmail == me()
+          && (request.resource.data.fixed == false || isEditor(role(id)));
+        // Editors change any comment (marking it fixed); others only their own, without marking it fixed.
+        allow update: if isEditor(role(id))
+          || (canComment(role(id)) && resource.data.authorEmail == me() && request.resource.data.authorEmail == me()
+              && request.resource.data.fixed == resource.data.fixed);
+        allow delete: if isEditor(role(id)) || (signedIn() && resource.data.authorEmail == me());
+      }
+
+      // Replies: anyone on the team; a dancer only on comments that tag them (or that they wrote).
+      match /replies/{reply} {
+        allow read: if role(id) != 'none';
+        allow create: if signedIn() && request.resource.data.authorEmail == me()
+          && (isTeam(role(id)) || (canComment(role(id)) && mayReply(id, request.resource.data.commentId)));
+        allow update: if signedIn() && resource.data.authorEmail == me() && request.resource.data.authorEmail == me();
+        allow delete: if isEditor(role(id)) || (signedIn() && resource.data.authorEmail == me());
+      }
+
+      // Asking for access: anyone signed in can ask for themselves; the owner sees and answers.
+      match /requests/{user} {
+        allow create, update: if signedIn() && user == request.auth.uid && request.resource.data.email == me();
+        allow read: if signedIn() && (user == request.auth.uid || role(id) == 'owner');
+        allow delete: if signedIn() && (user == request.auth.uid || role(id) == 'owner');
+      }
+    }
+
+    function mayReply(id, commentId) {
+      let c = get(/databases/$(database)/documents/dances/$(id)/comments/$(commentId)).data;
+      return c.authorEmail == me() || me() in c.taggedEmails || c.everyone == true;
+    }
+  }
+}

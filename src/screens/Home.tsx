@@ -6,15 +6,36 @@ import { deleteProject, listProjects, saveProject } from "../lib/storage";
 import { stages, type Project } from "../lib/types";
 import { formatTime, relativeDate } from "../lib/util";
 import { Icon } from "../components/Icon";
+import { ROLE_LABELS, sharedWithMe } from "../lib/cloud";
+import { firebaseConfigured } from "../lib/firebase";
+import { useGoogle } from "../lib/google/auth";
+import type { Role } from "../lib/types";
+
+type SharedEntry = { id: string; name: string; ownerName: string; role: Role; local?: Project };
 
 export default function Home() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
 
+  const signedIn = useGoogle((s) => Boolean(s.session && !s.session.fake));
+  const [remote, setRemote] = useState<SharedEntry[]>([]);
+
   useEffect(() => {
     listProjects().then(setProjects);
   }, []);
+  // Dances others shared with this Google account (by email).
+  useEffect(() => {
+    if (!firebaseConfigured || !signedIn) return setRemote([]);
+    sharedWithMe().then(setRemote, () => setRemote([]));
+  }, [signedIn]);
+
+  const mine = projects?.filter((p) => !p.share || p.share.role === "owner") ?? null;
+  const sharedHere = (projects ?? []).filter((p) => p.share && p.share.role !== "owner");
+  const shared: SharedEntry[] = [
+    ...remote.map((r) => ({ ...r, local: sharedHere.find((p) => p.id === r.id) })),
+    ...sharedHere.filter((p) => !remote.some((r) => r.id === p.id)).map((p) => ({ id: p.id, name: p.name, ownerName: p.share!.owner, role: p.share!.role, local: p })),
+  ];
 
   async function create() {
     const project = newProject(name);
@@ -23,7 +44,12 @@ export default function Home() {
   }
 
   async function remove(project: Project) {
-    if (!window.confirm(`Delete “${project.name}” and its music from this browser? This can't be undone.`)) return;
+    const question = project.share && project.share.role !== "owner"
+      ? `Remove “${project.name}” from this browser? It stays shared with you, and you can open it again from its link.`
+      : project.share
+        ? `Delete your copy of “${project.name}” from this browser? It stays shared in Groovy (stop sharing it from the Share button to remove it there).`
+        : `Delete “${project.name}” and its music from this browser? This can't be undone.`;
+    if (!window.confirm(question)) return;
     await deleteProject(project);
     setProjects((list) => list?.filter((p) => p.id !== project.id) ?? null);
   }
@@ -51,15 +77,15 @@ export default function Home() {
 
       <section className="home-projects" aria-labelledby="recent">
         <h2 id="recent">Your dances</h2>
-        {projects === null ? null : projects.length === 0 ? (
+        {mine === null ? null : mine.length === 0 ? (
           <p className="muted">No dances yet. Start one above; it's saved in this browser.</p>
         ) : (
           <ul className="project-grid">
-            {projects.map((project) => (
+            {mine.map((project) => (
               <li key={project.id} className="project-card">
                 <button className="project-open" onClick={() => go({ name: "project", id: project.id, stage: project.stage })}>
                   <span className="project-stage">{stages.find((s) => s.id === project.stage)?.label}</span>
-                  <strong>{project.name}</strong>
+                  <strong>{project.name}{project.share && <span className="project-shared" title="Shared"><Icon name="people" size={14} /></span>}</strong>
                   <span className="muted">
                     {project.sources.length} song{project.sources.length === 1 ? "" : "s"}
                     {project.clips.length > 0 && ` · ${formatTime(timelineDuration(project))} cut`}
@@ -72,6 +98,24 @@ export default function Home() {
           </ul>
         )}
       </section>
+
+      {shared.length > 0 && (
+        <section className="home-projects" aria-labelledby="shared">
+          <h2 id="shared">Shared with you</h2>
+          <ul className="project-grid">
+            {shared.map((entry) => (
+              <li key={entry.id} className="project-card">
+                <button className="project-open" onClick={() => go({ name: "project", id: entry.id, stage: entry.local?.stage })}>
+                  <span className="project-stage">{ROLE_LABELS[entry.role]}</span>
+                  <strong>{entry.name}</strong>
+                  <span className="muted">Shared by {entry.ownerName}{entry.local ? ` · ${relativeDate(entry.local.updatedAt)}` : ""}</span>
+                </button>
+                {entry.local && <button className="icon-btn project-delete" title="Remove from this browser" aria-label={`Remove ${entry.name} from this browser`} onClick={() => void remove(entry.local!)}><Icon name="x" /></button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </main>
   );
 }

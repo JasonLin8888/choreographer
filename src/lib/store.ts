@@ -19,6 +19,9 @@ interface State {
   commit: (fn: (project: Project) => Project) => void;
   undo: () => void;
   redo: () => void;
+  // In a shared dance someone who can't edit everything gets a guard: it keeps only the changes they may make (say,
+  // their comments) from each change.
+  guard: ((before: Project, after: Project) => Project) | null;
 }
 
 const HISTORY = 100;
@@ -36,9 +39,12 @@ export const useProject = create<State>((set, get) => {
   }
 
   function apply(fn: (project: Project) => Project) {
-    const { project } = get();
+    const { project, guard } = get();
     if (!project) return;
-    set({ project: { ...fn(project), updatedAt: Date.now() } });
+    const next = fn(project);
+    const kept = guard ? guard(project, next) : next;
+    if (kept === project) return;
+    set({ project: { ...kept, updatedAt: Date.now() } });
     scheduleSave();
   }
 
@@ -47,8 +53,9 @@ export const useProject = create<State>((set, get) => {
     past: [],
     future: [],
     saving: false,
+    guard: null,
     open: (project) => set({ project, past: [], future: [] }),
-    close: () => set({ project: null, past: [], future: [] }),
+    close: () => set({ project: null, past: [], future: [], guard: null }),
     checkpoint: () => {
       const { project, past } = get();
       if (project) set({ past: [...past.slice(-HISTORY + 1), project], future: [] });

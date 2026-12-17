@@ -71,7 +71,13 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - Downloaded videos are kept in the browser; "Free space on this computer" drops the copy (it downloads again when opened). Removing a Drive video takes it out of the app but leaves it in Drive.
 11. **Show only** (Rehearsal): pick a dancer to see only the comments that tag them, and a small stage map of the formation at the video's count, with that dancer picked out and everyone else grayed. Click a dancer on the map to pick them.
 
-Next: Firebase for the shared dance and live comments (roles: dancers comment and reply when tagged; only the choreographer marks fixed), named groups and @everyone, and hosting on Vercel. Then pose tracking (MediaPipe) for comparing dancers to a reference video in Rehearsal, and drawn effects that follow dancers in the final edit.
+12. **Sharing** (part 2a), like Google Docs:
+   - The Share button puts the dance in Firebase. It starts private: invite people by email as co-choreographer (edits everything), assistant choreographer (comments; suggestions later), dancer (comments, and replies to comments that tag them; matched to their name in the cast), or viewer. Or let anyone with the link view or comment.
+   - Someone who opens the link without access can request it; the owner lets them in from the Share screen. Dances shared with you are listed on the home screen.
+   - The owner picks which stages dancers and viewers can open. Notes and the final edit are stored apart, so hiding them really hides them.
+   - Edits, comments and replies show up for everyone live. Each browser keeps its own copy, so it works offline and catches up later. Firestore's rules (`firestore.rules`, pasted into the Firebase console) enforce who may do what.
+
+Next: edits tagged with who made them, assistants' suggestions for the owner to approve, named groups and @everyone, and hosting on Vercel. Then pose tracking (MediaPipe) for comparing dancers to a reference video in Rehearsal, and drawn effects that follow dancers in the final edit.
 
 ## Code map
 
@@ -96,6 +102,9 @@ Next: Firebase for the shared dance and live comments (roles: dancers comment an
 | `api/auth/` | The sign-in server (Vercel functions; `pnpm dev` runs them too, see `vite.config.ts`): Google's consent page, the encrypted cookie with Google's refresh token, fresh access tokens, sign-out |
 | `src/lib/google/auth.ts` | Google sign-in on the page: who's signed in, and a fresh token for each Drive request |
 | `src/lib/firebase.ts` | The Firebase project (for the shared dance and live comments, part 2) |
+| `src/lib/cloud.ts` | Shared dances in Firestore: sharing, roles, access requests, and live sync both ways |
+| `src/components/SharePanel.tsx` | The Share screen |
+| `firestore.rules` | Who may read and change shared dances (enforced by Firebase) |
 | `src/lib/google/drive.ts` | Drive REST calls: folders, listing, download with progress, resumable upload; a fake Drive for development |
 | `src/lib/driveSync.ts` | Linking a dance to a folder, adding its videos, saving songs, uploads and exports to Drive |
 | `src/lib/media.ts` | A song's or video's file: the browser's copy, or downloaded from Drive and cached |

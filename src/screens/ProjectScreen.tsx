@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { go } from "../App";
 import { DriveButton } from "../components/DrivePanel";
+import { ShareButton } from "../components/SharePanel";
+import { canEdit, fetchDance, NeedsSignIn, requestAccess, startSync, stopSync, useSync } from "../lib/cloud";
+import { firebaseConfigured } from "../lib/firebase";
+import { signIn, useGoogle } from "../lib/google/auth";
 import { Icon } from "../components/Icon";
 import { engine } from "../lib/audio/engine";
 import { migrate } from "../lib/project";
-import { loadProject } from "../lib/storage";
+import { loadProject, saveProject } from "../lib/storage";
 import { useProject } from "../lib/store";
-import { stages, type StageId } from "../lib/types";
+import { stages, type Project, type StageId } from "../lib/types";
 import MusicStage from "../stages/MusicStage";
 import CutStage from "../stages/CutStage";
 import NotesStage from "../stages/NotesStage";
@@ -22,25 +26,56 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
   const saving = useProject((s) => s.saving);
   const canUndo = useProject((s) => s.past.length > 0);
   const canRedo = useProject((s) => s.future.length > 0);
-  const [missing, setMissing] = useState(false);
+  // Why the dance can't be shown: not in this browser and not shared with this account, or not signed in to check.
+  const [blocked, setBlocked] = useState<null | "missing" | "signin" | "denied" | "requested" | { error: string }>(null);
+  const signedIn = useGoogle((s) => Boolean(s.session && !s.session.fake));
+  const sync = useSync();
+  const [attempt, setAttempt] = useState(0);
+  // Signing in on the "sign in to open" screen tries again.
+  useEffect(() => {
+    if (signedIn && blocked === "signin") setAttempt((n) => n + 1);
+  }, [signedIn, blocked]);
 
   useEffect(() => {
     let cancelled = false;
-    loadProject(id).then((loaded) => {
+    const show = (project: Project) => {
       if (cancelled) return;
-      if (!loaded) return setMissing(true);
-      open(migrate(loaded));
-      loaded.sources.forEach((source) => void engine.load(source));
-    });
+      setBlocked(null);
+      open(migrate(project));
+      project.sources.forEach((source) => void engine.load(source));
+      if (project.share) startSync(project.id);
+    };
+    (async () => {
+      const local = await loadProject(id);
+      if (local) return show(local);
+      // Not in this browser: maybe it's a dance someone shared (the link is the same address).
+      if (!firebaseConfigured) return !cancelled && setBlocked("missing");
+      try {
+        const result = await fetchDance(id);
+        if (cancelled) return;
+        if ("denied" in result) return setBlocked("denied");
+        if ("missing" in result) return setBlocked("missing");
+        await saveProject(result.project);
+        show(result.project);
+      } catch (e) {
+        if (!cancelled) setBlocked(e instanceof NeedsSignIn ? "signin" : { error: e instanceof Error ? e.message : String(e) });
+      }
+    })();
     return () => {
       cancelled = true;
       engine.pause();
+      stopSync();
       close();
     };
-  }, [id, open, close]);
+  }, [id, open, close, attempt]);
 
-  // The address picks the stage; remember it so the project reopens there.
-  const current = stage ?? project?.stage ?? "music";
+  // The address picks the stage; remember it so the project reopens there. Dancers and viewers only get the stages the
+  // owner lets them see.
+  const role = project?.share?.role ?? null;
+  const limited = role === "dancer" || role === "viewer";
+  const allowed = limited ? stages.filter((s) => project!.share!.dancersSee.includes(s.id)) : stages;
+  const wanted = stage ?? project?.stage ?? "music";
+  const current = allowed.some((s) => s.id === wanted) ? wanted : (allowed.find((s) => s.id === "rehearsal") ?? allowed[0])?.id ?? wanted;
   useEffect(() => {
     if (project && project.stage !== current) update((p) => ({ ...p, stage: current }));
   }, [project, current, update]);
@@ -59,15 +94,45 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
     return () => window.removeEventListener("keydown", onKey);
   }, [undo, redo]);
 
-  if (missing) {
+  if (blocked) {
+    const ask = async () => {
+      try {
+        await requestAccess(id);
+        setBlocked("requested");
+      } catch (e) {
+        setBlocked({ error: e instanceof Error ? e.message : String(e) });
+      }
+    };
     return (
-      <main className="empty-screen">
-        <p>This dance isn't saved in this browser.</p>
-        <button className="btn" onClick={() => go({ name: "home" })}>Back to your dances</button>
+      <main className="empty-screen access-screen">
+        <img src="/icon.svg" alt="" width="56" height="56" />
+        {blocked === "missing" ? (
+          <p>This dance isn't saved in this browser, and it isn't a shared dance.</p>
+        ) : blocked === "signin" ? (
+          <>
+            <p>If someone shared this dance with you, sign in with the Google account they invited.</p>
+            <button className="btn btn-primary" onClick={() => signIn()}>Sign in with Google</button>
+          </>
+        ) : blocked === "denied" ? (
+          <>
+            <p><strong>You need access.</strong> This dance isn't shared with {useGoogle.getState().session?.user.email ?? "this account"} (or the link is wrong).</p>
+            <p className="muted small">Ask the choreographer for access, or switch to the Google account they invited.</p>
+            <div className="row">
+              <button className="btn btn-primary" onClick={() => void ask()}>Request access</button>
+              <button className="btn" onClick={() => signIn()}>Switch account</button>
+            </div>
+          </>
+        ) : blocked === "requested" ? (
+          <p><strong>Request sent.</strong> You'll be able to open the dance once the choreographer lets you in; reload this page then.</p>
+        ) : (
+          <p>Couldn't open this dance: {blocked.error}</p>
+        )}
+        <button className="btn btn-ghost" onClick={() => go({ name: "home" })}>Back to your dances</button>
       </main>
     );
   }
   if (!project) return <main className="empty-screen" />;
+  const editor = canEdit(role);
 
   const setStage = (next: StageId) => go({ name: "project", id: project.id, stage: next });
 
@@ -78,24 +143,39 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
         <input
           className="project-name"
           aria-label="Dance name"
+          readOnly={!editor}
           value={project.name}
           onChange={(e) => update((p) => ({ ...p, name: e.target.value }))}
           onBlur={(e) => !e.target.value.trim() && update((p) => ({ ...p, name: "Untitled dance" }))}
         />
         <nav className="stage-tabs" aria-label="Stages">
-          {stages.map((s, i) => (
+          {allowed.map((s) => (
             <button key={s.id} className="stage-tab" aria-current={s.id === current ? "step" : undefined} onClick={() => setStage(s.id)}>
-              <span className="stage-num">{i + 1}</span>{s.label}
+              <span className="stage-num">{stages.indexOf(s) + 1}</span>{s.label}
             </button>
           ))}
         </nav>
         <div className="header-tools">
+          <ShareButton />
           <DriveButton />
-          <button className="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}><Icon name="undo" /></button>
-          <button className="icon-btn" title="Redo (⇧⌘Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}><Icon name="redo" /></button>
-          <span className="save-state">{saving ? "Saving…" : "Saved"}</span>
+          {editor && <button className="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}><Icon name="undo" /></button>}
+          {editor && <button className="icon-btn" title="Redo (⇧⌘Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}><Icon name="redo" /></button>}
+          <span className="save-state" title={project.share && sync.lastEdit ? `Last change by ${sync.lastEdit.name}` : undefined}>
+            {!project.share ? (saving ? "Saving…" : "Saved")
+              : sync.status === "syncing" || saving ? "Syncing…"
+              : sync.status === "offline" ? "Offline: saved here"
+              : sync.status === "error" ? "Not synced"
+              : "Synced"}
+          </span>
         </div>
       </header>
+      {project.share && !editor && (
+        <div className="share-banner">
+          <Icon name="eye" size={15} />
+          <span>Shared by {project.share.owner}. You're {role === "assistant" ? "an assistant choreographer: you can comment (suggesting changes is coming soon)" : role === "dancer" ? "a dancer: you can comment, and reply to comments that tag you" : "a viewer: you can look, not change anything"}.</span>
+        </div>
+      )}
+      {project.share && sync.error && <div className="share-banner is-error"><span>{sync.error}</span></div>}
       {current === "music" ? <MusicStage onNext={() => setStage("cut")} />
         : current === "cut" ? <CutStage onNext={() => setStage("notes")} onAddMusic={() => setStage("music")} />
         : current === "notes" ? <NotesStage onNext={() => setStage("record")} onEditCut={() => setStage("cut")} />
