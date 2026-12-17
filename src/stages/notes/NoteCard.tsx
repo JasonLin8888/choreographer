@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { authorHue, initials } from "../../lib/author";
 import type { Note } from "../../lib/types";
 import { relativeDate } from "../../lib/util";
+import { editedLabel } from "../../components/HistoryPanel";
+import { lastEditOf, useSync } from "../../lib/cloud";
 import { Icon } from "../../components/Icon";
 
 // A note in the margin, like a comment in Google Docs: who wrote it, where it's pinned, and the note itself.
@@ -79,13 +81,15 @@ interface CardProps {
 }
 
 export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, onEdit, onDelete, onSave, onCancel }: CardProps) {
+  const edit = useSync((s) => lastEditOf(s.history, note.id));
+  const editedByOther = edit && edit.by.name !== note.author;
   return (
     <article className={`note-card note-${note.on}${active ? " is-now" : ""}${repeat ? " is-repeat" : ""}`} onClick={() => !editing && onSeek()}>
       <header className="note-head">
         <Avatar name={note.author} />
         <div className="note-who">
           <strong>{note.author}</strong>
-          <span className="muted small">{relativeDate(note.updatedAt)}</span>
+          <span className="muted small" title={editedLabel(edit)}>{relativeDate(note.updatedAt)}{editedByOther && ` · edited by ${edit.by.name}`}</span>
         </div>
         {!editing && (
           <div className="note-actions">

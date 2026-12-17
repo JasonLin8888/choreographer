@@ -1,9 +1,10 @@
 import { getAuth, GoogleAuthProvider, signInWithCredential, signOut as firebaseSignOut, type Auth } from "firebase/auth";
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, initializeFirestore, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
+  collection, deleteDoc, doc, getDoc, getDocs, initializeFirestore, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
   type Firestore, type Unsubscribe,
 } from "firebase/firestore";
 import { create } from "zustand";
+import { describeChanges, mergeChanges, type Change } from "./changes";
 import { firebaseApp, firebaseConfigured } from "./firebase";
 import { getToken, useGoogle } from "./google/auth";
 import { saveProject } from "./storage";
@@ -20,6 +21,8 @@ import { uid } from "./util";
 //   dances/{id}/replies/*   one per reply (apart from the comment, so a tagged dancer can reply without being able to
 //                           change the comment)
 //   dances/{id}/requests/*  people asking for access, by their Firebase user id
+//   dances/{id}/history/*   who changed what, in plain words (an entry gathers one person's edits over a couple of
+//                           minutes); only the choreography team can read it, since it can mention hidden notes
 //
 // Who may read and write what is enforced by Firestore's security rules (firestore.rules), not just by the app.
 
@@ -44,6 +47,13 @@ export interface DanceDoc {
   rev: number;
   client: string; // the browser that wrote the last change
   updatedBy: { email: string; name: string };
+}
+
+export interface HistoryEntry {
+  id: string;
+  by: { email: string; name: string };
+  at: number;
+  changes: Change[];
 }
 
 export interface AccessRequest {
@@ -199,7 +209,7 @@ export async function shareDance(project: Project): Promise<void> {
 // Stop sharing: the dance goes back to being only in this browser.
 export async function stopSharing(id: string) {
   const { db } = firebase();
-  for (const sub of ["comments", "replies", "requests", "parts"]) {
+  for (const sub of ["comments", "replies", "requests", "parts", "history"]) {
     const all = await getDocs(collection(db, "dances", id, sub));
     await Promise.all(all.docs.map((d) => deleteDoc(d.ref)));
   }
@@ -307,15 +317,21 @@ interface SyncState {
   people: Record<string, Person>;
   link: LinkAccess;
   ownerEmail: string;
+  history: HistoryEntry[]; // newest first (the choreography team only)
 }
-export const useSync = create<SyncState>(() => ({ id: null, status: "idle", error: null, lastEdit: null, people: {}, link: "off", ownerEmail: "" }));
+export const useSync = create<SyncState>(() => ({ id: null, status: "idle", error: null, lastEdit: null, people: {}, link: "off", ownerEmail: "", history: [] }));
+
+// Who last changed something (a formation, note, video...), from the history.
+export function lastEditOf(history: HistoryEntry[], id: string): HistoryEntry | undefined {
+  return history.find((e) => e.changes.some((c) => c.ids.includes(id)));
+}
 
 let stop: (() => void) | null = null;
 
 export function stopSync() {
   stop?.();
   stop = null;
-  useSync.setState({ id: null, status: "idle", error: null, lastEdit: null });
+  useSync.setState({ id: null, status: "idle", error: null, lastEdit: null, history: [] });
 }
 
 // Keep the open (shared) dance in step with Firebase both ways until stopSync().
@@ -335,6 +351,17 @@ export function startSync(id: string) {
   const loaded = { notes: false, final: false, comments: false };
   let timer: number | undefined;
   let stopped = false;
+  let entry: HistoryEntry | null = null; // this browser's latest history entry, which new edits join for a while
+
+  // Note who changed what. Edits within two minutes of the last ones join the same entry.
+  function record(changes: Change[]) {
+    if (!changes.length || !me) return;
+    const now = Date.now();
+    if (entry && now - entry.at < 2 * 60_000) entry = { ...entry, at: now, changes: mergeChanges(entry.changes, changes) };
+    else entry = { id: uid("h_"), by: { email: me.email, name: me.name }, at: now, changes: mergeChanges([], changes) };
+    const { id: entryId, ...data } = entry;
+    void setDoc(doc(db, "dances", id, "history", entryId), data).catch(() => undefined);
+  }
   useSync.setState({ id, status: "syncing", error: null });
 
   const project = () => {
@@ -360,22 +387,27 @@ export function startSync(id: string) {
     const role = p.share?.role ?? null;
     const writes: Promise<unknown>[] = [];
     if (canEdit(role)) {
+      const changes: Change[] = [];
       const m = stable(main(p));
       if (m !== synced.main) {
+        if (synced.main) changes.push(...describeChanges(JSON.parse(synced.main), main(p)));
         synced.main = m;
         rev += 1;
         writes.push(updateDoc(doc(db, "dances", id), { project: m, name: p.name, rev, client: CLIENT, updatedBy: { email: me.email, name: me.name }, updatedAt: serverTimestamp() }));
       }
       const n = stable(notesPart(p));
       if (loaded.notes && n !== synced.notes) {
+        if (synced.notes) changes.push(...describeChanges(JSON.parse(synced.notes), notesPart(p)));
         synced.notes = n;
         writes.push(setDoc(doc(db, "dances", id, "parts", "notes"), { json: n }));
       }
       const f = stable(finalPart(p));
       if (loaded.final && f !== synced.final) {
+        if (synced.final) changes.push(...describeChanges(JSON.parse(synced.final), finalPart(p)));
         synced.final = f;
         writes.push(setDoc(doc(db, "dances", id, "parts", "final"), { json: f }));
       }
+      record(changes);
     }
     if (canComment(role) && loaded.comments) {
       const people = dance.people;
@@ -506,6 +538,11 @@ export function startSync(id: string) {
         if (text === synced[name]) return;
         synced[name] = text;
         receive((x) => ({ ...x, ...JSON.parse(json) }));
+      }, () => undefined));
+    }
+    if (seeAll && role !== null) {
+      unsubs.push(onSnapshot(query(collection(db, "dances", id, "history"), orderBy("at", "desc"), limit(300)), (snap) => {
+        useSync.setState({ history: snap.docs.map((x) => ({ id: x.id, ...(x.data() as Omit<HistoryEntry, "id">) })) });
       }, () => undefined));
     }
     const got = { comments: false, replies: false };

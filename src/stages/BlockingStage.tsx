@@ -8,7 +8,8 @@ import { timelineDuration } from "../lib/counts";
 import { buildScript, momentLabel, snapToCount, songMomentAt } from "../lib/script";
 import { useProject } from "../lib/store";
 import type { Dancer, Formation, Project, Spot } from "../lib/types";
-import { formatTime, uid } from "../lib/util";
+import { formatTime, relativeDate, uid } from "../lib/util";
+import { lastEditOf, useSync } from "../lib/cloud";
 import { DancersPanel } from "./blocking/DancersPanel";
 import { FormationBar } from "./blocking/FormationBar";
 import { StageView } from "./blocking/StageView";
@@ -270,6 +271,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
                 </dd>
                 <dt>Dancers</dt>
                 <dd>{Object.keys(target.formation.spots).length} on stage</dd>
+                <LastEdited id={target.formation.id} />
               </dl>
               {!playing && Math.abs(position - target.time) > 0.05 && (
                 <button className="btn btn-sm" onClick={() => {
@@ -399,5 +401,17 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
         <button className="btn btn-primary" onClick={onNext}>Rehearsal <Icon name="arrow" /></button>
       </footer>
     </main>
+  );
+}
+
+// Who last changed a formation, in a shared dance (from its history).
+function LastEdited({ id }: { id: string }) {
+  const edit = useSync((s) => lastEditOf(s.history, id));
+  if (!edit) return null;
+  return (
+    <>
+      <dt>Edited</dt>
+      <dd>by {edit.by.name} <span className="muted small">{relativeDate(edit.at)}</span></dd>
+    </>
   );
 }

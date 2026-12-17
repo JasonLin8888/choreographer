@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { saveSongs } from "../lib/driveSync";
 import { go } from "../App";
 import { DriveButton } from "../components/DrivePanel";
+import { HistoryButton } from "../components/HistoryPanel";
 import { ShareButton } from "../components/SharePanel";
 import { canEdit, fetchDance, NeedsSignIn, requestAccess, startSync, stopSync, useSync } from "../lib/cloud";
 import { firebaseConfigured } from "../lib/firebase";
@@ -182,6 +183,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
         </nav>
         <div className="header-tools">
           <ShareButton />
+          {project.share && (editor || role === "assistant") && <HistoryButton />}
           <DriveButton />
           {editor && <button className="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}><Icon name="undo" /></button>}
           {editor && <button className="icon-btn" title="Redo (⇧⌘Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}><Icon name="redo" /></button>}

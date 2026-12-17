@@ -75,6 +75,15 @@ service cloud.firestore {
         allow delete: if isEditor(role(id)) || (signedIn() && resource.data.authorEmail == me());
       }
 
+      // Who changed what: written by the editors as they edit (each their own entries); read by the choreography team
+      // only, since it can mention notes hidden from dancers.
+      match /history/{entry} {
+        allow read: if isTeam(role(id));
+        allow create: if isEditor(role(id)) && request.resource.data.by.email == me();
+        allow update: if isEditor(role(id)) && resource.data.by.email == me() && request.resource.data.by.email == me();
+        allow delete: if role(id) == 'owner';
+      }
+
       // Asking for access: anyone signed in can ask for themselves; the owner sees and answers.
       match /requests/{user} {
         allow create, update: if signedIn() && user == request.auth.uid && request.resource.data.email == me();

@@ -727,3 +727,14 @@ video { dynamic-range-limit: standard; filter: contrast(1.001); }
 .picker-date { min-width: 74px; text-align: right; }
 .picker-foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
 .picker-list > .muted { padding: 12px; margin: 0; }
+
+/* History of a shared dance */
+.history-panel { position: fixed; z-index: 60; top: 64px; right: 12px; bottom: 12px; width: min(360px, calc(100vw - 24px)); display: flex; flex-direction: column; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); box-shadow: 0 16px 48px rgb(0 0 0 / .5); }
+.history-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 14px; border-bottom: 1px solid var(--line); }
+.history-head h3 { display: flex; align-items: center; gap: 6px; flex: 1; margin: 0; font-size: 14px; }
+.history-head select { height: 30px; max-width: 150px; }
+.history-list { flex: 1; overflow-y: auto; margin: 0; padding: 10px 14px; list-style: none; display: grid; align-content: start; gap: 14px; }
+.history-entry { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+.history-entry p { margin: 0 0 2px; }
+.history-entry ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; }
+.history-entry ul li { color: var(--ink); }

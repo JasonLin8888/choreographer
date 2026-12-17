@@ -1,3 +1,5 @@
+import { useGoogle } from "./google/auth";
+
 // The name shown on notes. There are no accounts yet, so it's kept in this browser. When projects become shareable,
 // co-choreographers' notes will carry their own names.
 
@@ -17,6 +19,13 @@ export function setAuthor(name: string) {
   } catch {
     // storage unavailable; the name just won't be remembered
   }
+}
+
+// Who's writing a note: in a shared dance, the Google account's name (so everyone sees who wrote it); otherwise the
+// name typed in this browser.
+export function authorFor(shared: boolean) {
+  const user = useGoogle.getState().session?.user;
+  return shared && user ? user.name : getAuthor().trim() || "Choreographer";
 }
 
 // A steady color for each name, for the little avatar circle.

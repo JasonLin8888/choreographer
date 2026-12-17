@@ -9,7 +9,8 @@ import { addVideos, hideFromApp, newVideos, saveToDrive } from "../lib/driveSync
 import type { DriveFile } from "../lib/google/drive";
 import { DrivePicker } from "./rehearsal/DrivePicker";
 import { useGoogle } from "../lib/google/auth";
-import { canComment, canEdit } from "../lib/cloud";
+import { canComment, canEdit, lastEditOf, useSync } from "../lib/cloud";
+import { editedLabel } from "../components/HistoryPanel";
 import { dropLocalCopy, getMedia, hasLocalCopy } from "../lib/media";
 import { buildScript, momentLabel } from "../lib/script";
 import { deleteFile } from "../lib/storage";
@@ -71,6 +72,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   const myEmail = share ? googleUser?.email.toLowerCase() : undefined;
   const me = share ? googleUser?.name ?? "Me" : author.trim() || "Choreographer";
   const editor = canEdit(share?.role);
+  const history = useSync((s) => s.history);
   const commenter = canComment(share?.role) && (!share || Boolean(myEmail));
   const may = (c: Comment) => {
     const mine = !share || c.authorEmail === myEmail;
@@ -392,6 +394,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
         <p className="muted small">
           {t.driveId && <span className="take-drive" title="In Drive"><Icon name="drive" size={13} /></span>}
           {relativeDate(t.createdAt)}
+          {history.length > 0 && <VideoEdited id={t.id} />}
           {count.length > 0 && <> · {open ? `${open} to fix${count.length > open ? `, ${count.length - open} fixed` : ""}` : `all ${count.length} fixed`}</>}
         </p>
         {uploads[t.id] !== undefined && (
@@ -644,4 +647,10 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
       </footer>
     </main>
   );
+}
+
+// Who last changed a video in a shared dance (lined it up, renamed it...), from its history.
+function VideoEdited({ id }: { id: string }) {
+  const edit = useSync((s) => lastEditOf(s.history, id));
+  return edit ? <> · <span title={editedLabel(edit)}>edited by {edit.by.name.split(" ")[0]}</span></> : null;
 }

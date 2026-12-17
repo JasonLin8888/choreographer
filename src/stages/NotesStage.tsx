@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Transport, usePlayhead } from "../components/Transport";
 import { engine } from "../lib/audio/engine";
-import { getAuthor, setAuthor } from "../lib/author";
+import { authorFor, getAuthor, setAuthor } from "../lib/author";
 import { countAt, timelineDuration } from "../lib/counts";
 import { bestMatch, lyricsFromResult, searchLrclib, searchPhrase } from "../lib/lyrics";
 import { blockAt, blockLabel, buildScript, lineAt, placeNotes, songMomentAt, type Block, type PlacedNote, type ScriptLine } from "../lib/script";
@@ -244,7 +244,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
       const d = draftRef.current;
       if (!d) return;
       const now = Date.now();
-      const note: Note = { id: uid("n_"), sourceId: d.sourceId, songTime: d.songTime, on: d.on, text, author: authorRef.current.trim() || "Choreographer", createdAt: now, updatedAt: now };
+      const note: Note = { id: uid("n_"), sourceId: d.sourceId, songTime: d.songTime, on: d.on, text, author: useProject.getState().project?.share ? authorFor(true) : authorRef.current.trim() || "Choreographer", createdAt: now, updatedAt: now };
       commit((p) => ({ ...p, notes: [...p.notes, note] }));
       setDraft(null);
     },

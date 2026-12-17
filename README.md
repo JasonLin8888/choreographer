@@ -78,7 +78,9 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - The owner picks which stages dancers and viewers can open. Notes and the final edit are stored apart, so hiding them really hides them.
    - Edits, comments and replies show up for everyone live. Each browser keeps its own copy, so it works offline and catches up later. Firestore's rules (`firestore.rules`, pasted into the Firebase console) enforce who may do what.
 
-Next: edits tagged with who made them, assistants' suggestions for the owner to approve, named groups and @everyone, and hosting on Vercel. Then pose tracking (MediaPipe) for comparing dancers to a reference video in Rehearsal, and drawn effects that follow dancers in the final edit.
+   - History (part 2b): every edit is tagged with who made it. The History button (the choreography team only) lists changes in plain words, newest first, and can show one person's; formations, notes and videos say who last edited them. Notes in a shared dance carry the Google account's name.
+
+Next: assistants' suggestions for the owner to approve, named groups and @everyone, and hosting on Vercel. Then pose tracking (MediaPipe) for comparing dancers to a reference video in Rehearsal, and drawn effects that follow dancers in the final edit.
 
 ## Code map
 
@@ -105,6 +107,8 @@ Next: edits tagged with who made them, assistants' suggestions for the owner to 
 | `src/lib/firebase.ts` | The Firebase project (for the shared dance and live comments, part 2) |
 | `src/lib/cloud.ts` | Shared dances in Firestore: sharing, roles, access requests, and live sync both ways |
 | `src/components/SharePanel.tsx` | The Share screen |
+| `src/lib/changes.ts` | What changed between two versions of a dance, in plain words (for the history) |
+| `src/components/HistoryPanel.tsx` | The History panel: who changed what |
 | `firestore.rules` | Who may read and change shared dances (enforced by Firebase) |
 | `src/lib/google/drive.ts` | Drive REST calls: folders, listing, download with progress, resumable upload; a fake Drive for development |
 | `src/lib/driveSync.ts` | Linking a dance to a folder, adding its videos, saving songs, uploads and exports to Drive |

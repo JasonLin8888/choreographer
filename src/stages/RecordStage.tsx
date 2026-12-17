@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { usePlayhead } from "../components/Transport";
 import { engine } from "../lib/audio/engine";
-import { getAuthor } from "../lib/author";
+import { authorFor } from "../lib/author";
 import { timelineDuration } from "../lib/counts";
 import { buildScript, lineAt, momentLabel, songMomentAt } from "../lib/script";
 import { getMedia } from "../lib/media";
@@ -260,7 +260,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
   function saveDraft(text: string) {
     if (!draft || !take) return;
     const now = Date.now();
-    commit((p) => ({ ...p, notes: [...p.notes, { id: uid("n_"), ...draft, text, author: getAuthor().trim() || "Choreographer", createdAt: now, updatedAt: now, takeId: take.id }] }));
+    commit((p) => ({ ...p, notes: [...p.notes, { id: uid("n_"), ...draft, text, author: authorFor(Boolean(useProject.getState().project?.share)), createdAt: now, updatedAt: now, takeId: take.id }] }));
     setDraft(null);
   }
 
