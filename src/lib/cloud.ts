@@ -94,8 +94,15 @@ export class NeedsSignIn extends Error {
 }
 
 // Signed in to Firebase as the person signed in to Google. Firebase remembers its sign-in, so this only talks to
-// Google when the account changes.
-export async function cloudUser() {
+// Google when the account changes. Parts of the page ask at the same time; they share one sign-in, since the first
+// sign-in of a new account creates its Firebase user, and doing that twice at once fails ("duplicate-raw-id").
+let signingIn: Promise<{ uid: string; email: string; name: string }> | null = null;
+export function cloudUser() {
+  signingIn ??= signInToFirebase().finally(() => { signingIn = null; });
+  return signingIn;
+}
+
+async function signInToFirebase() {
   const { auth } = firebase();
   await auth.authStateReady();
   const google = useGoogle.getState();
@@ -110,8 +117,15 @@ export async function cloudUser() {
   await getToken(); // a fresh ID token comes with a fresh access token
   const idToken = useGoogle.getState().session?.idToken;
   if (!idToken) throw new NeedsSignIn();
-  const { user } = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
-  return { uid: user.uid, email, name: session.user.name };
+  try {
+    const { user } = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+    return { uid: user.uid, email, name: session.user.name };
+  } catch (e) {
+    // Another tab created this account's Firebase user at the same moment: it exists now, so try once more.
+    if ((e as { code?: string }).code !== "auth/duplicate-raw-id") throw e;
+    const { user } = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+    return { uid: user.uid, email, name: session.user.name };
+  }
 }
 
 export async function cloudSignOut() {
