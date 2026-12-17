@@ -1,4 +1,5 @@
 import type { Project } from "./types";
+import { uid } from "./util";
 
 // What changed between two versions of a dance, in plain words ("moved Amy Chen and Ben Ortiz in ‘V’"), for the
 // history of a shared dance. Each change also names the things it touched (by id), so a formation or note can show who
@@ -115,4 +116,31 @@ export function mergeChanges(into: Change[], more: Change[]): Change[] {
     else out.push(c);
   }
   return out.slice(-40);
+}
+
+// One entry of a dance's history: who made some edits, when, and what they did.
+export interface HistoryEntry {
+  id: string;
+  by: { email: string; name: string };
+  at: number;
+  changes: Change[];
+  // Formations as they were before this entry's first change to each (id → JSON), to bring an earlier version back.
+  before?: Record<string, string>;
+}
+
+const sorted = (value: unknown) =>
+  JSON.stringify(value, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
+
+// Add edits to the history: they join the latest entry if it's the same person's from the last two minutes, else
+// start a new one. `formations` is how they are now.
+export function nextEntry(last: HistoryEntry | null, by: HistoryEntry["by"], changes: Change[], before: Record<string, string>, formations: Project["formations"] = []): HistoryEntry {
+  const now = Date.now();
+  // A formation put back as this entry saved it (restored, or dragged back) starts a new entry, so the version it
+  // left is kept too.
+  const saved = last?.before ?? {};
+  const reverted = formations.some((f) => saved[f.id] && f.id in before && sorted(JSON.parse(saved[f.id])) === sorted(f));
+  // A formation edited again in the same entry keeps its first "before": the entry's version is the one before it all.
+  if (last && last.by.email === by.email && now - last.at < 2 * 60_000 && !reverted)
+    return { ...last, at: now, changes: mergeChanges(last.changes, changes), before: { ...before, ...last.before } };
+  return { id: uid("h_"), by, at: now, changes: mergeChanges([], changes), before };
 }

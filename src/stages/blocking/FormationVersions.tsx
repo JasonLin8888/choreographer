@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Icon } from "../../components/Icon";
-import { type HistoryEntry, useSync } from "../../lib/cloud";
+import type { HistoryEntry } from "../../lib/changes";
+import { useHistory } from "../../lib/localHistory";
 import { DEPTH, HALF_WIDTH } from "../../lib/blocking";
 import { useProject } from "../../lib/store";
 import type { Dancer, Formation, Project } from "../../lib/types";
 import { relativeDate } from "../../lib/util";
 
-// Earlier versions of a formation, from the history of a shared dance: each entry that changed it saved the formation
+// Earlier versions of a formation, from the dance's history (shared, or kept in this browser): each entry that changed it saved the formation
 // as it was before. Bringing one back is an ordinary edit (it can be undone, and shows in the history too).
 
 export interface FormationVersion {
@@ -46,7 +47,7 @@ export function FormationThumb({ formation, dancers }: { formation: Formation; d
 }
 
 export function FormationVersions({ formation, canRestore }: { formation: Formation; canRestore: boolean }) {
-  const history = useSync((s) => s.history);
+  const history = useHistory();
   const dancers = useProject((s) => s.project?.dancers ?? []);
   const [open, setOpen] = useState(false);
   const versions = formationVersions(history, formation.id);

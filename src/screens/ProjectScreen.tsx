@@ -3,6 +3,7 @@ import { saveSongs } from "../lib/driveSync";
 import { go } from "../App";
 import { DriveButton } from "../components/DrivePanel";
 import { HistoryButton } from "../components/HistoryPanel";
+import { startLocalHistory, stopLocalHistory } from "../lib/localHistory";
 import { ShareButton } from "../components/SharePanel";
 import { canEdit, fetchDance, NeedsSignIn, requestAccess, startSync, stopSync, useSync } from "../lib/cloud";
 import { firebaseConfigured } from "../lib/firebase";
@@ -47,6 +48,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
       open(migrate(project));
       project.sources.forEach((source) => void engine.load(source));
       if (project.share) startSync(project.id);
+      void startLocalHistory(project.id);
     };
     (async () => {
       const local = await loadProject(id);
@@ -68,6 +70,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
       cancelled = true;
       engine.pause();
       stopSync();
+      stopLocalHistory();
       close();
     };
   }, [id, open, close, attempt]);
@@ -183,7 +186,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
         </nav>
         <div className="header-tools">
           <ShareButton />
-          {project.share && (editor || role === "assistant") && <HistoryButton />}
+          {(!project.share || editor || role === "assistant") && <HistoryButton />}
           <DriveButton />
           {editor && <button className="icon-btn" title="Undo (⌘Z)" aria-label="Undo" disabled={!canUndo} onClick={undo}><Icon name="undo" /></button>}
           {editor && <button className="icon-btn" title="Redo (⇧⌘Z)" aria-label="Redo" disabled={!canRedo} onClick={redo}><Icon name="redo" /></button>}

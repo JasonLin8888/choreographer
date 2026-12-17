@@ -4,7 +4,7 @@ import {
   type Firestore, type Unsubscribe,
 } from "firebase/firestore";
 import { create } from "zustand";
-import { describeChanges, formationsBefore, mergeChanges, type Change } from "./changes";
+import { describeChanges, formationsBefore, nextEntry, type Change, type HistoryEntry } from "./changes";
 import { firebaseApp, firebaseConfigured } from "./firebase";
 import { getToken, useGoogle } from "./google/auth";
 import { saveProject } from "./storage";
@@ -49,14 +49,7 @@ export interface DanceDoc {
   updatedBy: { email: string; name: string };
 }
 
-export interface HistoryEntry {
-  id: string;
-  by: { email: string; name: string };
-  at: number;
-  changes: Change[];
-  // Formations as they were before this entry's first change to each (id → JSON), to bring an earlier version back.
-  before?: Record<string, string>;
-}
+export type { HistoryEntry } from "./changes";
 
 export interface AccessRequest {
   uid: string;
@@ -358,14 +351,7 @@ export function startSync(id: string) {
   // Note who changed what. Edits within two minutes of the last ones join the same entry.
   function record(changes: Change[], before: Record<string, string>, formations: Project["formations"] = []) {
     if (!changes.length || !me) return;
-    const now = Date.now();
-    // A formation put back as this entry saved it (restored, or dragged back) starts a new entry, so the version it
-    // left is kept too.
-    const saved = entry?.before ?? {};
-    const reverted = formations.some((f) => saved[f.id] && f.id in before && stable(JSON.parse(saved[f.id])) === stable(f));
-    // A formation edited again in the same entry keeps its first "before": the entry's version is the one before it all.
-    if (entry && now - entry.at < 2 * 60_000 && !reverted) entry = { ...entry, at: now, changes: mergeChanges(entry.changes, changes), before: { ...before, ...entry.before } };
-    else entry = { id: uid("h_"), by: { email: me.email, name: me.name }, at: now, changes: mergeChanges([], changes), before };
+    entry = nextEntry(entry, { email: me.email, name: me.name }, changes, before, formations);
     const { id: entryId, ...data } = entry;
     void setDoc(doc(db, "dances", id, "history", entryId), data).catch((e) => console.warn("Groovy: couldn't save the history", e));
   }

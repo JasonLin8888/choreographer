@@ -9,6 +9,7 @@ import { Icon } from "../components/Icon";
 import { ROLE_LABELS, sharedWithMe } from "../lib/cloud";
 import { firebaseConfigured } from "../lib/firebase";
 import { useGoogle } from "../lib/google/auth";
+import { deleteLocalHistory } from "../lib/localHistory";
 import type { Role } from "../lib/types";
 
 type SharedEntry = { id: string; name: string; ownerName: string; role: Role; local?: Project };
@@ -51,6 +52,7 @@ export default function Home() {
         : `Delete “${project.name}” and its music from this browser? This can't be undone.`;
     if (!window.confirm(question)) return;
     await deleteProject(project);
+    void deleteLocalHistory(project.id);
     setProjects((list) => list?.filter((p) => p.id !== project.id) ?? null);
   }
 

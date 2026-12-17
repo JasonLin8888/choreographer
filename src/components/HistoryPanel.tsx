@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { canEdit, useSync } from "../lib/cloud";
+import { canEdit } from "../lib/cloud";
+import { useHistory } from "../lib/localHistory";
 import { useProject } from "../lib/store";
 import type { Formation } from "../lib/types";
 import { restoreFormation } from "../stages/blocking/FormationVersions";
@@ -7,12 +8,12 @@ import { relativeDate } from "../lib/util";
 import { Avatar } from "../stages/notes/NoteCard";
 import { Icon } from "./Icon";
 
-// The history of a shared dance: who changed what, newest first, in plain words. Only the choreography team (owner,
-// co-choreographers, assistants) sees it.
+// The history of a dance: who changed what, newest first, in plain words. A shared dance's is seen by the choreography
+// team (owner, co-choreographers, assistants); one that isn't shared keeps its own in this browser.
 
 export function HistoryButton() {
   const [open, setOpen] = useState(false);
-  const count = useSync((s) => s.history.length);
+  const count = useHistory().length;
   return (
     <>
       <button className="icon-btn" title="History: who changed what" aria-label="History" aria-expanded={open} onClick={() => setOpen(!open)} disabled={!count && !open}>
@@ -24,7 +25,7 @@ export function HistoryButton() {
 }
 
 function HistoryPanel({ onClose }: { onClose: () => void }) {
-  const history = useSync((s) => s.history);
+  const history = useHistory();
   const [who, setWho] = useState("");
   const people = useMemo(() => [...new Map(history.map((e) => [e.by.email, e.by.name])).entries()], [history]);
   const shown = who ? history.filter((e) => e.by.email === who) : history;
@@ -75,7 +76,7 @@ function HistoryPanel({ onClose }: { onClose: () => void }) {
             </div>
           </li>
         ))}
-        {!shown.length && <li className="muted small">No changes yet. Edits made after the dance was shared show up here.</li>}
+        {!shown.length && <li className="muted small">No changes yet. Edits show up here as they are made.</li>}
       </ol>
     </aside>
   );

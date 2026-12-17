@@ -78,7 +78,7 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - The owner picks which stages dancers and viewers can open. Notes and the final edit are stored apart, so hiding them really hides them.
    - Edits, comments and replies show up for everyone live. Each browser keeps its own copy, so it works offline and catches up later. Firestore's rules (`firestore.rules`, pasted into the Firebase console) enforce who may do what.
 
-   - History (part 2b): every edit is tagged with who made it. The History button (the choreography team only) lists changes in plain words, newest first, and can show one person's; formations, notes and videos say who last edited them. Each formation keeps its earlier versions (small floor plans under "See earlier versions" in Blocking, or Restore in the History) so a change nobody likes can be undone later. Notes in a shared dance carry the Google account's name.
+   - History (part 2b): every edit is tagged with who made it. The History button (the choreography team only) lists changes in plain words, newest first, and can show one person's; formations, notes and videos say who last edited them. Each formation keeps its earlier versions (small floor plans under "See earlier versions" in Blocking, or Restore in the History) so a change nobody likes can be undone later. A dance that isn't shared keeps the same history in this browser (separate from the dance, so undo doesn't erase it), with its own History button and formation versions. Notes in a shared dance carry the Google account's name.
 
 Next: assistants' suggestions for the owner to approve, named groups and @everyone, and hosting on Vercel. Then pose tracking (MediaPipe) for comparing dancers to a reference video in Rehearsal, and drawn effects that follow dancers in the final edit.
 
@@ -109,6 +109,7 @@ Next: assistants' suggestions for the owner to approve, named groups and @everyo
 | `src/components/SharePanel.tsx` | The Share screen |
 | `src/lib/changes.ts` | What changed between two versions of a dance, in plain words (for the history) |
 | `src/components/HistoryPanel.tsx` | The History panel: who changed what |
+| `src/lib/localHistory.ts` | The history of a dance that isn't shared, kept in this browser |
 | `src/stages/blocking/FormationVersions.tsx` | Earlier versions of a formation, and bringing one back |
 | `firestore.rules` | Who may read and change shared dances (enforced by Firebase) |
 | `src/lib/google/drive.ts` | Drive REST calls: folders, listing, download with progress, resumable upload; a fake Drive for development |
