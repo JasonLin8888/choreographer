@@ -3,10 +3,10 @@ import { SCOPES, clearState, googleToken, readState, redirectUri, sessionCookie 
 // Google sends the person back here with a code. Trade it for tokens, keep the refresh token in the encrypted cookie,
 // and go back to the app page they started from. Problems go back to that page with ?signin_error=… so it can say
 // what happened.
-export async function GET(request: Request) {
+export async function GET(request) {
   const url = new URL(request.url);
   const state = url.searchParams.get("state") ?? "";
-  const back = (path: string, error?: string, cookies: string[] = []) => {
+  const back = (path, error, cookies = []) => {
     const hash = path.includes("#") ? path.slice(path.indexOf("#")) : "";
     const headers = new Headers({ Location: error ? `/?signin_error=${encodeURIComponent(error)}${hash}` : path, "Cache-Control": "no-store" });
     for (const c of [clearState(), ...cookies]) headers.append("Set-Cookie", c);

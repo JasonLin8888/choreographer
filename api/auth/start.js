@@ -1,7 +1,7 @@
 import { SCOPES, json, redirectUri, safeReturn, settings, stateCookie } from "../_lib/google.js";
 
 // Sign in: send the person to Google's consent page. `return` is the app page to come back to.
-export async function GET(request: Request) {
+export async function GET(request) {
   const { clientId, missing } = settings();
   if (missing.length) return json({ error: `The sign-in server is missing ${missing.join(", ")}.` }, 500);
   const url = new URL(request.url);
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     prompt: "consent select_account", // Google only sends a refresh token on consent
     include_granted_scopes: "true",
     state,
-    ...(url.searchParams.get("hint") ? { login_hint: url.searchParams.get("hint")! } : {}),
+    ...(url.searchParams.get("hint") ? { login_hint: url.searchParams.get("hint") } : {}),
   }).toString();
   return new Response(null, { status: 302, headers: { Location: google.toString(), "Set-Cookie": stateCookie(state), "Cache-Control": "no-store" } });
 }

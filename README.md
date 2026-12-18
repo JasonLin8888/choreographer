@@ -80,7 +80,26 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
 
    - History (part 2b): every edit is tagged with who made it. The History button (the choreography team only) lists changes in plain words, newest first, and can show one person's; formations, notes and videos say who last edited them. Each formation keeps its earlier versions (small floor plans under "See earlier versions" in Blocking, or Restore in the History) so a change nobody likes can be undone later. A dance that isn't shared keeps the same history in this browser (separate from the dance, so undo doesn't erase it), with its own History button and formation versions. Notes in a shared dance carry the Google account's name.
 
-Next: assistants' suggestions for the owner to approve, named groups and @everyone, and hosting on Vercel. Then pose tracking (MediaPipe) for comparing dancers to a reference video in Rehearsal, and drawn effects that follow dancers in the final edit.
+   - Assistant choreographers suggest notes (part 2c): in Notes, an assistant's note is a suggestion (dashed, marked "suggestion") until the owner or a co-choreographer approves it (it becomes a note, still with the assistant's name) or turns it down. The Notes tab shows how many are waiting. Dancers and viewers can't change notes or the blocking: the controls aren't there for them.
+
+13. **Groups and the dancer's view** (part 3):
+   - Named groups of dancers ("Front line"), made in Blocking from the dancers picked. Comments and notes can tag a group (@Front line) or @everyone, and "Show only" a dancer also shows what tags their group or everyone.
+   - A dancer opening a shared dance sees it from their side: Rehearsal starts on "About me", Notes has an About me switch, and Blocking picks them out on the stage (Highlight me). Someone not matched to the cast in the Share screen says which dancer they are (remembered in that browser).
+   - Rehearsal and the final edit take videos from this computer too ("Upload from device"): they're kept in the browser and saved to the dance's Drive folder, so everyone can watch them. The final edit can also pick its video from Drive.
+
+Next: pose tracking (MediaPipe) for comparing dancers to a reference video in Rehearsal, and drawn effects that follow dancers in the final edit.
+
+## Hosting on Vercel
+
+The repository deploys to Vercel as it is (`vercel.json`): the page is a static Vite build, and `api/auth/` runs as Vercel functions. Pushing to `main` deploys again. Once, by hand:
+
+1. **Vercel:** Add New → Project → import `JasonLin8888/choreographer`. Under Environment Variables, paste everything in `.env.local` (the VITE_ ones and the two secrets). Deploy, and note the address (say `https://groovy-dance.vercel.app`).
+2. **Google Cloud** (APIs & Services → Credentials → the OAuth client): add `https://<address>` to Authorized JavaScript origins and `https://<address>/api/auth/callback` to Authorized redirect URIs.
+3. **Firebase** (Authentication → Settings → Authorized domains): add the address.
+4. **API key** (Google Cloud → Credentials → the Browser key Firebase made): Application restrictions → Websites: `https://<address>/*` and `http://localhost:5173/*`.
+5. **Rules:** paste `firestore.rules` into Firestore → Rules → Publish whenever it changes.
+
+Share links use the address the page was opened from, so links copied from the hosted site work for everyone.
 
 ## Code map
 
@@ -102,7 +121,7 @@ Next: assistants' suggestions for the owner to approve, named groups and @everyo
 | `src/lib/finalEdit.ts` | The final edit's kept parts, edited time ↔ video time, and its soundtrack |
 | `src/lib/looks.ts` | Color looks, as an SVG color matrix (preview) and ffmpeg filters (export) |
 | `src/lib/exportVideo.ts` | MP4 export with ffmpeg.wasm |
-| `api/auth/` | The sign-in server (Vercel functions; `pnpm dev` runs them too, see `vite.config.ts`): Google's consent page, the encrypted cookie with Google's refresh token, fresh access tokens, sign-out |
+| `api/auth/` | The sign-in server (Vercel functions, plain JavaScript; `pnpm dev` runs them too, see `vite.config.ts`): Google's consent page, the encrypted cookie with Google's refresh token, fresh access tokens, sign-out |
 | `src/lib/google/auth.ts` | Google sign-in on the page: who's signed in, and a fresh token for each Drive request |
 | `src/lib/firebase.ts` | The Firebase project (for the shared dance and live comments, part 2) |
 | `src/lib/cloud.ts` | Shared dances in Firestore: sharing, roles, access requests, and live sync both ways |
