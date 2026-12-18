@@ -9,7 +9,9 @@ import { blockAt, blockLabel, buildScript, lineAt, placeNotes, songMomentAt, typ
 import { useProject } from "../lib/store";
 import { canEdit } from "../lib/cloud";
 import { useGoogle } from "../lib/google/auth";
-import type { CountsPerPhrase, Note, Project } from "../lib/types";
+import type { CountsPerPhrase, Dancer, Note, Project } from "../lib/types";
+import { isAbout, taggables, taggedIds } from "../lib/comments";
+import { useMyDancer } from "../lib/me";
 import { formatTime, uid } from "../lib/util";
 import { CountStrip } from "./notes/CountStrip";
 import { LyricsPanel } from "./notes/LyricsPanel";
@@ -66,6 +68,7 @@ interface Powers {
 
 interface RowProps {
   powers: Powers;
+  tags: Dancer[];
   project: Project;
   block: Block;
   isNow: boolean;
@@ -89,7 +92,7 @@ interface RowActions {
   approve: (id: string) => void;
 }
 
-const ScriptRow = memo(function ScriptRow({ powers, project, block, isNow, nowTime, notes, draft, editingId, author, showSong, actions }: RowProps) {
+const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow, nowTime, notes, draft, editingId, author, showSong, actions }: RowProps) {
   const n = project.countsPerPhrase;
   const nowBeat = nowTime === null ? -1 : block.beats.reduce((found, beat, i) => (beat.time <= nowTime + 0.03 ? i : found), -1);
   const lineNow = nowTime === null ? undefined : lineAt(block.lines, nowTime);
@@ -106,6 +109,7 @@ const ScriptRow = memo(function ScriptRow({ powers, project, block, isNow, nowTi
       key={`${p.note.id}:${p.time}`}
       note={p.note}
       canChange={suggestion ? mine : powers.edit}
+      tags={tags}
       onApprove={suggestion && powers.edit ? () => actions.approve(p.note.id) : undefined}
       anchor={anchorText(project, block, p.note.on, p.note.sourceId, p.note.songTime, block.lines.find((l) => l.key === p.lineKey))}
       repeat={p.repeat}
@@ -203,8 +207,17 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
   const powersRef = useRef(powers);
   powersRef.current = powers;
   const blocks = useMemo(() => buildScript(project), [project.clips, project.sources, project.countsPerPhrase]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Notes can tag dancers, groups and everyone (@Name). A dancer can show only the notes about them.
+  const tags = useMemo(() => taggables(project), [project.dancers, project.groups]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [myDancer] = useMyDancer();
+  const [aboutMe, setAboutMe] = useState(role === "dancer");
+  const onlyMine = aboutMe && myDancer;
   // Suggested notes show in place too, marked as suggestions.
-  const { placed, outside } = useMemo(() => placeNotes(project.suggestions?.length ? { ...project, notes: [...project.notes, ...project.suggestions] } : project, blocks), [project, blocks]);
+  const { placed, outside } = useMemo(() => {
+    let notes = project.suggestions?.length ? [...project.notes, ...project.suggestions] : project.notes;
+    if (onlyMine) notes = notes.filter((n) => isAbout(taggedIds(n.text, tags), onlyMine, project.groups));
+    return placeNotes(notes === project.notes ? project : { ...project, notes }, blocks);
+  }, [project, blocks, onlyMine, tags]);
   const waiting = project.suggestions?.length ?? 0;
   const notesByBlock = useMemo(() => {
     const map = new Map<string, PlacedNote[]>();
@@ -349,6 +362,9 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
           <button className="btn btn-sm" onClick={() => addNote("count", engine.position())} title={`${powers.suggest ? "Suggest" : "Add"} a note on the count at the playhead (N)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on count" : "Note on count"} <kbd>N</kbd></button>
           <button className="btn btn-sm" onClick={() => { const b = blockAt(blocks, engine.position()); const l = b && lineAt(b.lines, engine.position()); addNote(l ? "lyric" : "count", l ? l.time : engine.position()); }} title={`${powers.suggest ? "Suggest" : "Add"} a note on the lyric being sung (L)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on lyric" : "Note on lyric"} <kbd>L</kbd></button>
         </>}
+        {myDancer && (
+          <button className={`toggle${aboutMe ? " toggle-on" : ""}`} aria-pressed={aboutMe} onClick={() => setAboutMe(!aboutMe)} title="Show only the notes that tag you, your group, or everyone">About me</button>
+        )}
         {waiting > 0 && <span className="suggestion-count" title={powers.edit ? "Approve or turn down each one on its card" : "Waiting for the choreographer to approve"}>{waiting} suggestion{waiting > 1 ? "s" : ""} waiting</span>}
         {powers.edit && <div className="seg" role="group" aria-label="Count in">
           <span className="seg-label">Count in</span>
@@ -381,6 +397,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
             <ScriptRow
               key={block.key}
               powers={powers}
+              tags={tags}
               project={project}
               block={block}
               isNow={block === nowBlock}

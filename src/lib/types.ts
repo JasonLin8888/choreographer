@@ -97,6 +97,7 @@ export interface Project {
   notes: Note[];
   suggestions?: Note[]; // assistants' suggested notes, waiting for approval (shared dances only)
   dancers: Dancer[];
+  groups?: Group[]; // named groups of dancers, for tagging several at once
   formations: Formation[];
   takes: Take[];
   comments: Comment[];
@@ -155,6 +156,13 @@ export interface Dancer {
   color: string;
 }
 
+// A named group of dancers ("Front line", "Girls"), to tag several at once in comments and notes.
+export interface Group {
+  id: string;
+  name: string;
+  dancerIds: string[];
+}
+
 // Where a dancer stands, in stage units (see blocking.ts): x from stage center (negative is the audience's left),
 // y from the front edge of the stage toward the back. A color here overrides the dancer's own color in this formation
 // only, e.g. to show who does the left side or who comes in on which count of a canon.
@@ -206,7 +214,7 @@ export interface Comment {
   createdAt: number;
   updatedAt: number;
   marks: Mark[];
-  dancerIds: string[]; // dancers tagged with @Name
+  dancerIds: string[]; // dancers tagged with @Name, and groups (their ids) and "everyone" tagged the same way
   fixed: boolean;
   fixedBy?: string;
   replies: Reply[];

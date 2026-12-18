@@ -63,6 +63,10 @@ export function describeChanges(before: Part, after: Part): Change[] {
   if (dancers.added.length) add(`added ${list(dancers.added.map((d) => d.name || "a dancer"))} to the cast`, dancers.added.map((d) => d.id));
   if (dancers.removed.length) add(`removed ${list(dancers.removed.map((d) => d.name || "a dancer"))} from the cast`, dancers.removed.map((d) => d.id));
   for (const [a, b] of dancers.changed) add(a.name !== b.name ? `renamed ${a.name || "a dancer"} to ${b.name}` : `changed ${b.name}'s color`, [b.id]);
+  const groups = compare(before.groups ?? [], after.groups ?? []);
+  if (groups.added.length) add(`made the group${groups.added.length > 1 ? "s" : ""} ${list(groups.added.map((g) => quote(g.name)))}`, groups.added.map((g) => g.id));
+  if (groups.removed.length) add(`deleted the group${groups.removed.length > 1 ? "s" : ""} ${list(groups.removed.map((g) => quote(g.name)))}`, groups.removed.map((g) => g.id));
+  for (const [a, b] of groups.changed) add(a.name !== b.name ? `renamed the group ${quote(a.name)} to ${quote(b.name)}` : `changed who's in ${quote(b.name)}`, [b.id]);
   const formations = compare(before.formations, after.formations);
   for (const f of formations.added) add(`added the formation ${quote(f.name)}`, [f.id]);
   for (const f of formations.removed) add(`deleted the formation ${quote(f.name)}`, [f.id]);

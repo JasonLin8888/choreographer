@@ -10,6 +10,7 @@ import { useProject } from "../lib/store";
 import type { Dancer, Formation, Project, Spot } from "../lib/types";
 import { formatTime, relativeDate, uid } from "../lib/util";
 import { canEdit, lastEditOf, useSync } from "../lib/cloud";
+import { useMyDancer } from "../lib/me";
 import { DancersPanel } from "./blocking/DancersPanel";
 import { FormationBar } from "./blocking/FormationBar";
 import { FormationVersions } from "./blocking/FormationVersions";
@@ -68,6 +69,10 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
   // Dancers, viewers and assistants look at the blocking but can't change it (assistants suggest changes as notes).
   const canChange = !project.share || canEdit(project.share.role);
   const editable = canChange && !playing && !!holding;
+  // A dancer sees the blocking from their side: themselves picked out, everyone else grayed (they can turn it off).
+  const [myDancer] = useMyDancer();
+  const [highlightMe, setHighlightMe] = useState(true);
+  const focusMe = myDancer && highlightMe ? myDancer : null;
   const plan = targetIndex > 0 ? plans.get(targetIndex) : undefined;
   const pathsShown = showPaths && plan
     ? [...plan.legs].filter(([, leg]) => Math.hypot(leg.to.x - leg.from.x, leg.to.y - leg.from.y) > 0.05).map(([id, leg]) => ({
@@ -220,6 +225,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
           <button aria-pressed={!planned} onClick={() => setPlanned(false)}>straight</button>
         </div>
         <button className={`toggle${showPaths ? " toggle-on" : ""}`} aria-pressed={showPaths} onClick={() => setShowPaths(!showPaths)}>Show paths</button>
+        {myDancer && <button className={`toggle${highlightMe ? " toggle-on" : ""}`} aria-pressed={highlightMe} onClick={() => setHighlightMe(!highlightMe)} title="Pick yourself out on the stage">Highlight me</button>}
         <span className="toolbar-hint small muted">{canChange ? <>Drag dancers · shift-click or drag a box to pick several · arrows nudge · drag to the wings to take offstage · [ ] jump between formations</> : "View only: click a dancer to pick them out · [ ] jump between formations"}</span>
       </div>
 
@@ -234,9 +240,13 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
           onRename={(id, name) => commit((p) => ({ ...p, dancers: p.dancers.map((d) => (d.id === id ? { ...d, name } : d)) }))}
           onColor={(id, color) => commit((p) => ({ ...p, dancers: p.dancers.map((d) => (d.id === id ? { ...d, color } : d)) }))}
           readOnly={!canChange}
+          groups={project.groups ?? []}
+          onGroups={(groups) => commit((p) => ({ ...p, groups }))}
+          me={myDancer}
           onRemove={(id) => commit((p) => ({
             ...p,
             dancers: p.dancers.filter((d) => d.id !== id),
+            groups: p.groups?.map((g) => ({ ...g, dancerIds: g.dancerIds.filter((x) => x !== id) })),
             formations: p.formations.map((f) => {
               const spots = { ...f.spots };
               delete spots[id];
@@ -246,7 +256,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
         />
 
         <div className="stage-wrap">
-          <StageView dancers={project.dancers} labels={labels} shown={shown} editable={editable} selected={selected} snapStep={snapStep} showNames={showNames} paths={pathsShown} flagged={flagged} onSelect={setSelected} onDrop={setSpots} />
+          <StageView dancers={project.dancers} labels={labels} shown={shown} editable={editable} selected={selected} snapStep={snapStep} showNames={showNames} paths={focusMe ? pathsShown.filter((x) => x.id === focusMe) : pathsShown} flagged={flagged} focus={focusMe} onSelect={setSelected} onDrop={setSpots} />
           {!project.dancers.length && <p className="stage-hint">Add your dancers on the left to get started.</p>}
           {!!project.dancers.length && !timed.length && <p className="stage-hint">Move the playhead to where the first formation starts and press <strong>Formation at playhead</strong>.</p>}
           {canChange && phase.kind === "move" && !playing && <p className="stage-hint">Dancers are moving here. Go to a formation (◆ below) to move them.</p>}

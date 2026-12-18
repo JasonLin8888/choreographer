@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Icon } from "../../components/Icon";
 import { PALETTE } from "../../lib/blocking";
-import type { Dancer } from "../../lib/types";
+import type { Dancer, Group } from "../../lib/types";
+import { uid } from "../../lib/util";
 
 // The cast: add dancers one at a time or paste a list, rename them, pick their colors. Clicking a dancer selects them
-// on the stage.
+// on the stage. Named groups ("Front line") are made from the dancers picked, and can be tagged in comments at once.
 
 interface Props {
   dancers: Dancer[];
@@ -17,12 +18,18 @@ interface Props {
   onColor: (id: string, color: string) => void;
   onRemove: (id: string) => void;
   readOnly?: boolean; // someone who can't change the dance only sees the cast
+  groups: Group[];
+  onGroups: (groups: Group[]) => void;
+  me?: string | null; // the dancer this person is, in a shared dance
 }
 
-export function DancersPanel({ dancers, labels, onstage, selected, onSelect, onAdd, onRename, onColor, onRemove, readOnly }: Props) {
+export function DancersPanel({ dancers, labels, onstage, selected, onSelect, onAdd, onRename, onColor, onRemove, readOnly, groups, onGroups, me }: Props) {
   const [name, setName] = useState("");
   const [bulk, setBulk] = useState<string | null>(null);
   const [colorFor, setColorFor] = useState<string | null>(null);
+  const [named, setNamed] = useState<string | null>(null); // a group just made, to name
+  const picked = dancers.filter((d) => selected.has(d.id)).map((d) => d.id);
+  const sameAs = (g: Group) => g.dancerIds.length === picked.length && picked.every((id) => g.dancerIds.includes(id));
 
   return (
     <aside className="dancers-panel" aria-label="Dancers">
@@ -88,6 +95,7 @@ export function DancersPanel({ dancers, labels, onstage, selected, onSelect, onA
                 if (e.key === "Enter") (e.target as HTMLInputElement).blur();
               }}
             />
+            {d.id === me && <span className="note-tag me-tag">you</span>}
             {!onstage.has(d.id) && <span className="note-tag">off</span>}
             {!readOnly && <button className="icon-btn row-delete" aria-label={`Remove ${d.name}`} title="Remove from the piece" onClick={(e) => { e.stopPropagation(); onRemove(d.id); }}><Icon name="trash" size={14} /></button>}
             {colorFor === d.id && (
@@ -100,6 +108,49 @@ export function DancersPanel({ dancers, labels, onstage, selected, onSelect, onA
           </li>
         ))}
       </ul>
+      {(groups.length > 0 || (!readOnly && dancers.length > 1)) && (
+        <section className="groups">
+          <header className="panel-head">
+            <h3>Groups <span className="muted small">{groups.length || ""}</span></h3>
+            {!readOnly && picked.length > 0 && !groups.some(sameAs) && (
+              <button className="btn btn-sm btn-ghost" title="Make a group of the dancers picked, to tag them all at once in comments" onClick={() => {
+                const g: Group = { id: uid("g_"), name: `Group ${groups.length + 1}`, dancerIds: picked };
+                onGroups([...groups, g]);
+                setNamed(g.id);
+              }}>New group of {picked.length}</button>
+            )}
+          </header>
+          {!groups.length && <p className="muted small">Pick dancers (shift-click) and make a group, like “Front line”, to tag them all at once with @Front line.</p>}
+          <ul className="group-list">
+            {groups.map((g) => (
+              <li key={g.id} className={`group-row${picked.length && sameAs(g) ? " selected" : ""}`} onClick={(e) => onSelect(new Set(g.dancerIds), e.shiftKey || e.metaKey)} title="Pick them on the stage">
+                <input
+                  className="dancer-name-input"
+                  defaultValue={g.name}
+                  key={g.name}
+                  readOnly={readOnly}
+                  autoFocus={named === g.id}
+                  onFocus={(e) => named === g.id && e.target.select()}
+                  aria-label="Group name"
+                  onClick={(e) => e.stopPropagation()}
+                  onBlur={(e) => {
+                    setNamed(null);
+                    const name = e.target.value.trim();
+                    if (name && name !== g.name) onGroups(groups.map((x) => (x.id === g.id ? { ...x, name } : x)));
+                    else e.target.value = g.name;
+                  }}
+                  onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                />
+                <span className="muted small group-count">{g.dancerIds.length}</span>
+                {!readOnly && picked.length > 0 && !sameAs(g) && (
+                  <button className="btn btn-sm btn-ghost" title="Make the group the dancers picked now" onClick={(e) => { e.stopPropagation(); onGroups(groups.map((x) => (x.id === g.id ? { ...x, dancerIds: picked } : x))); }}>Use picked</button>
+                )}
+                {!readOnly && <button className="icon-btn row-delete" aria-label={`Delete ${g.name}`} title="Delete the group (the dancers stay)" onClick={(e) => { e.stopPropagation(); onGroups(groups.filter((x) => x.id !== g.id)); }}><Icon name="trash" size={14} /></button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {!dancers.length && <p className="muted small panel-empty">Add the dancers in this piece. Their initials show on the stage, with an extra letter when two share initials.</p>}
     </aside>
   );

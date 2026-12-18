@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { authorHue, initials } from "../../lib/author";
-import type { Note } from "../../lib/types";
+import type { Dancer, Note } from "../../lib/types";
+import { TaggedText } from "../rehearsal/CommentCard";
 import { relativeDate } from "../../lib/util";
 import { editedLabel } from "../../components/HistoryPanel";
 import { lastEditOf, useSync } from "../../lib/cloud";
@@ -79,10 +80,11 @@ interface CardProps {
   onSave: (text: string) => void;
   onCancel: () => void;
   canChange: boolean; // edit and delete it
+  tags?: Dancer[]; // who can be tagged (@Name, @Group, @everyone), to show tags in the text
   onApprove?: () => void; // a suggestion, for an editor: approve it (turning it down deletes it)
 }
 
-export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, onEdit, onDelete, onSave, onCancel, canChange, onApprove }: CardProps) {
+export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, onEdit, onDelete, onSave, onCancel, canChange, onApprove, tags = [] }: CardProps) {
   const suggestion = Boolean(note.suggestedBy);
   const edit = useSync((s) => lastEditOf(s.history, note.id));
   const editedByOther = edit && edit.by.name !== note.author;
@@ -102,7 +104,7 @@ export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, 
         )}
       </header>
       <p className="note-anchor">{suggestion && <span className="note-tag suggestion-tag">suggestion</span>}{anchor}{repeat && <span className="note-tag">repeat</span>}{from && <span className="note-tag">from {from}</span>}</p>
-      {editing ? <NoteEditor initial={note.text} placeholder="Edit the note" onSave={onSave} onCancel={onCancel} /> : <p className="note-text">{note.text}</p>}
+      {editing ? <NoteEditor initial={note.text} placeholder="Edit the note (type @Name to tag a dancer, a group, or @everyone)" onSave={onSave} onCancel={onCancel} /> : <p className="note-text"><TaggedText text={note.text} dancers={tags} /></p>}
       {onApprove && !editing && (
         <div className="suggestion-actions" onClick={(e) => e.stopPropagation()}>
           <button className="btn btn-sm btn-primary" onClick={onApprove}>Approve</button>

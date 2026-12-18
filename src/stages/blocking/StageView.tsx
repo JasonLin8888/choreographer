@@ -19,7 +19,7 @@ interface Props {
   showNames: boolean;
   paths?: { id: string; d: string; color: string; warn: boolean }[];
   flagged?: Set<string>;
-  focus?: string | null; // one dancer to pick out: everyone else is grayed out
+  focus?: string | string[] | null; // the dancers to pick out (one, or a group): everyone else is grayed out
   onSelect: (ids: Set<string>) => void;
   onDrop: (spots: Record<string, Spot | null>) => void;
 }
@@ -99,8 +99,9 @@ export function StageView({ dancers, labels, shown, editable, selected, snapStep
   for (let k = 1; k < DEPTH; k++) rows.push(k);
 
   const dragging = drag?.kind === "move" && drag.moved ? drag : null;
-  const ordered = [...dancers].sort((a, b) => Number(selected.has(a.id) || a.id === focus) - Number(selected.has(b.id) || b.id === focus));
-  const dim = (id: string) => (focus && id !== focus ? " dimmed" : "");
+  const focused = new Set(focus == null ? [] : Array.isArray(focus) ? focus : [focus]);
+  const ordered = [...dancers].sort((a, b) => Number(selected.has(a.id) || focused.has(a.id)) - Number(selected.has(b.id) || focused.has(b.id)));
+  const dim = (id: string) => (focused.size && !focused.has(id) ? " dimmed" : "");
 
   return (
     <svg
@@ -147,7 +148,7 @@ export function StageView({ dancers, labels, shown, editable, selected, snapStep
         return (
           <g
             key={dancer.id}
-            className={`dancer${selected.has(dancer.id) ? " selected" : ""}${at.onstage ? "" : " offstage"}${flagged?.has(dancer.id) ? " flagged" : ""}${dim(dancer.id)}${dancer.id === focus ? " focused" : ""}`}
+            className={`dancer${selected.has(dancer.id) ? " selected" : ""}${at.onstage ? "" : " offstage"}${flagged?.has(dancer.id) ? " flagged" : ""}${dim(dancer.id)}${focused.has(dancer.id) ? " focused" : ""}`}
             transform={`translate(${x} ${DEPTH - y})`}
             onPointerDown={(e) => downOnDancer(e, dancer.id)}
           >

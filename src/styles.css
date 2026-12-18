@@ -756,3 +756,19 @@ video { dynamic-range-limit: standard; filter: contrast(1.001); }
 .suggestion-wait { margin: 6px 0 0; }
 .suggestion-count { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--accent, #f2b84b) 18%, transparent); color: var(--accent, #f2b84b); }
 .tab-badge { margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+
+/* Groups of dancers (Blocking), for tagging several at once */
+.groups { border-top: 1px solid var(--line); }
+.groups > p { padding: 0 14px 12px; margin: 0; }
+.groups .panel-head .btn { white-space: nowrap; }
+.group-list { margin: 0; padding: 0 6px 12px; list-style: none; }
+.group-row { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+.group-row:hover { background: var(--panel-2); }
+.group-row.selected { background: var(--accent-soft); }
+.group-row .btn { padding-inline: 6px; white-space: nowrap; }
+.group-row:hover .row-delete { opacity: 1; }
+.group-count { flex: none; min-width: 16px; text-align: right; }
+.me-tag { color: var(--accent); }
+.dancers-panel { overflow-x: hidden; }
+.groups .panel-head h3 { white-space: nowrap; }
+.swatch:disabled { opacity: 1; cursor: default; }

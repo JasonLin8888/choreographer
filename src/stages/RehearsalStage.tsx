@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { engine } from "../lib/audio/engine";
 import { getAuthor, setAuthor } from "../lib/author";
-import { taggedIds } from "../lib/comments";
+import { EVERYONE, isAbout, taggables, taggedIds } from "../lib/comments";
+import { useMyDancer } from "../lib/me";
 import { dancerLabels, phaseAt, shownAt, timeFormations } from "../lib/blocking";
 import { timelineDuration } from "../lib/counts";
 import { addUploadedVideo, addVideos, hideFromApp, newVideos, saveVideoToDrive } from "../lib/driveSync";
@@ -289,14 +290,28 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
 
   // ---- comments ----
   const [filter, setFilter] = useState<Filter>("open");
+  // "Show only": a dancer, a group, or nobody. A dancer opening a shared dance starts on the comments about them.
   const [dancerFilter, setDancerFilter] = useState("");
+  const [myDancer] = useMyDancer();
+  const startedOnMe = useRef(false);
+  useEffect(() => {
+    if (startedOnMe.current || !myDancer || share?.role !== "dancer") return;
+    startedOnMe.current = true;
+    setDancerFilter(myDancer);
+  }, [myDancer, share?.role]);
+  const tags = useMemo(() => taggables(project), [project.dancers, project.groups]); // eslint-disable-line react-hooks/exhaustive-deps
+  const danceGroups = project.groups ?? [];
+  const filterGroup = danceGroups.find((g) => g.id === dancerFilter);
+  const matches = (ids: string[]) => !dancerFilter || (filterGroup
+    ? ids.includes(filterGroup.id) || ids.includes(EVERYONE) || filterGroup.dancerIds.some((d) => ids.includes(d))
+    : isAbout(ids, dancerFilter, danceGroups));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ text: string; marks: Mark[] } | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   const [color, setColor] = useState(MARK_COLORS[0]);
 
   const all = useMemo(() => project.comments.filter((c) => c.takeId === videoId).sort((a, b) => a.time - b.time || a.createdAt - b.createdAt), [project.comments, videoId]);
-  const shown = all.filter((c) => (filter === "all" || (filter === "fixed") === c.fixed) && (!dancerFilter || c.dancerIds.includes(dancerFilter)));
+  const shown = all.filter((c) => (filter === "all" || (filter === "fixed") === c.fixed) && matches(c.dancerIds));
   // The stage map: where everyone is at the count the video is on, with the "show only" dancer picked out.
   const [showMap, setShowMap] = useState(true);
   const labels = useMemo(() => dancerLabels(project.dancers), [project.dancers]);
@@ -328,7 +343,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   const saveComment = () => {
     if (!draft || !take || (!draft.text.trim() && !draft.marks.length)) return;
     const now = Date.now();
-    const comment: Comment = { id: uid("c_"), takeId: take.id, time, text: draft.text.trim(), author: me, authorEmail: myEmail, createdAt: now, updatedAt: now, marks: draft.marks, dancerIds: taggedIds(draft.text, project.dancers), fixed: false, replies: [] };
+    const comment: Comment = { id: uid("c_"), takeId: take.id, time, text: draft.text.trim(), author: me, authorEmail: myEmail, createdAt: now, updatedAt: now, marks: draft.marks, dancerIds: taggedIds(draft.text, tags), fixed: false, replies: [] };
     commit((p) => ({ ...p, comments: [...p.comments, comment] }));
     if (filter === "fixed") setFilter("open");
     setSelectedId(comment.id);
@@ -568,9 +583,17 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                 {(["open", "fixed", "all"] as Filter[]).map((f) => <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{{ open: "To fix", fixed: "Fixed", all: "All" }[f]}</button>)}
               </div>
               {project.dancers.length > 0 && (
-                <select value={dancerFilter} onChange={(e) => setDancerFilter(e.target.value)} aria-label="Show only" title="Show only one dancer's comments, and pick them out on the stage map">
+                <select value={dancerFilter} onChange={(e) => setDancerFilter(e.target.value)} aria-label="Show only" title="Show only the comments about one dancer or group (tagging them, their group, or everyone), and pick them out on the stage map">
                   <option value="">Show everyone</option>
-                  {project.dancers.map((d) => <option key={d.id} value={d.id}>Only {d.name}</option>)}
+                  {myDancer && <option value={myDancer}>About me</option>}
+                  <optgroup label="Dancers">
+                    {project.dancers.filter((d) => d.id !== myDancer).map((d) => <option key={d.id} value={d.id}>Only {d.name}</option>)}
+                  </optgroup>
+                  {danceGroups.length > 0 && (
+                    <optgroup label="Groups">
+                      {danceGroups.map((g) => <option key={g.id} value={g.id}>Only {g.name}</option>)}
+                    </optgroup>
+                  )}
                 </select>
               )}
             </div>
@@ -593,7 +616,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                   selected={new Set()}
                   snapStep={0}
                   showNames={false}
-                  focus={dancerFilter || null}
+                  focus={filterGroup ? filterGroup.dancerIds : dancerFilter || null}
                   onSelect={(ids) => { const [id] = ids; if (id) setDancerFilter(id === dancerFilter ? "" : id); }}
                   onDrop={() => {}}
                 />
@@ -607,8 +630,8 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
               <TagInput
                 value={draft.text}
                 onChange={(text) => setDraft((d) => d && { ...d, text })}
-                dancers={project.dancers}
-                placeholder={project.dancers.length ? "What to fix? Type @ to tag a dancer" : "What to fix here?"}
+                dancers={tags}
+                placeholder={project.dancers.length ? "What to fix? Type @ to tag a dancer, a group, or @everyone" : "What to fix here?"}
                 autoFocus
                 rows={3}
                 onSubmit={saveComment}
@@ -637,15 +660,15 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                 key={c.id}
                 comment={c}
                 anchor={anchor(c.time)}
-                dancers={project.dancers}
+                dancers={tags}
                 author={me}
                 selected={c.id === selectedId}
                 now={playing ? time - c.time >= 0 && time - c.time < 2 : onFrame(c)}
                 onSelect={() => select(c)}
                 onToggleFixed={() => change(c.id, (x) => ({ ...x, fixed: !x.fixed, fixedBy: x.fixed ? undefined : me }))}
-                onEdit={(text) => change(c.id, (x) => ({ ...x, text, dancerIds: taggedIds([text, ...x.replies.map((r) => r.text)].join("\n"), project.dancers), updatedAt: Date.now() }))}
+                onEdit={(text) => change(c.id, (x) => ({ ...x, text, dancerIds: taggedIds([text, ...x.replies.map((r) => r.text)].join("\n"), tags), updatedAt: Date.now() }))}
                 onDelete={() => { commit((p) => ({ ...p, comments: p.comments.filter((x) => x.id !== c.id) })); setSelectedId(null); }}
-                onReply={(text) => change(c.id, (x) => ({ ...x, replies: [...x.replies, { id: uid("r_"), text, author: me, authorEmail: myEmail, createdAt: Date.now() }], dancerIds: [...new Set([...x.dancerIds, ...taggedIds(text, project.dancers)])] }))}
+                onReply={(text) => change(c.id, (x) => ({ ...x, replies: [...x.replies, { id: uid("r_"), text, author: me, authorEmail: myEmail, createdAt: Date.now() }], dancerIds: [...new Set([...x.dancerIds, ...taggedIds(text, tags)])] }))}
                 onDeleteReply={(id) => change(c.id, (x) => ({ ...x, replies: x.replies.filter((r) => r.id !== id) }))}
                 can={may(c)}
               />

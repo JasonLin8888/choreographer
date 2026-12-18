@@ -1,7 +1,32 @@
-import type { Dancer } from "./types";
+import type { Dancer, Group, Project } from "./types";
 
 // Tagging dancers in rehearsal comments: "@Amy Chen arms higher". A tag is "@" plus a dancer's full name, so names
-// with spaces work; longer names are matched first, so "@Amy Chen" isn't also read as "@Amy".
+// with spaces work; longer names are matched first, so "@Amy Chen" isn't also read as "@Amy". Groups ("@Front line")
+// and "@everyone" are tagged the same way: they're offered as tags alongside the dancers (see taggables).
+
+export const EVERYONE = "everyone";
+const GROUP_COLOR = "#9aa4b8";
+
+// Everything that can be tagged, as dancer-like entries: the cast, then the groups, then "everyone".
+export function taggables(project: Pick<Project, "dancers" | "groups">): Dancer[] {
+  if (!project.dancers.length) return [];
+  return [
+    ...project.dancers,
+    ...(project.groups ?? []).filter((g) => g.name.trim()).map((g) => ({ id: g.id, name: g.name, color: GROUP_COLOR })),
+    { id: EVERYONE, name: "everyone", color: "#f2b84b" },
+  ];
+}
+
+// Whether something tagged with these ids (dancers, groups, "everyone") is about this dancer.
+export function isAbout(ids: string[], dancerId: string, groups: Group[] = []) {
+  return ids.includes(dancerId) || ids.includes(EVERYONE) || groups.some((g) => ids.includes(g.id) && g.dancerIds.includes(dancerId));
+}
+
+// The dancers these tags reach (groups and "everyone" opened up).
+export function reachedDancers(ids: string[], project: Pick<Project, "dancers" | "groups">): string[] {
+  if (ids.includes(EVERYONE)) return project.dancers.map((d) => d.id);
+  return project.dancers.filter((d) => isAbout(ids, d.id, project.groups)).map((d) => d.id);
+}
 
 export type Piece = { text: string; dancer?: Dancer };
 

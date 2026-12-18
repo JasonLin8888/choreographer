@@ -4,6 +4,7 @@ import {
   type Firestore, type Unsubscribe,
 } from "firebase/firestore";
 import { create } from "zustand";
+import { EVERYONE, reachedDancers } from "./comments";
 import { describeChanges, formationsBefore, nextEntry, type Change, type HistoryEntry } from "./changes";
 import { firebaseApp, firebaseConfigured } from "./firebase";
 import { getToken, useGoogle } from "./google/auth";
@@ -158,10 +159,12 @@ const finalPart = (p: Project) => ({ edit: p.edit });
 type CommentDoc = Omit<Comment, "replies" | "marks"> & { marks: string; taggedEmails: string[]; everyone: boolean };
 type ReplyDoc = Reply & { commentId: string };
 
-function commentDoc(c: Comment, people: Record<string, Person>): CommentDoc {
+// taggedEmails: everyone the comment reaches (tagged, in a tagged group, or tagged with @everyone).
+function commentDoc(c: Comment, people: Record<string, Person>, cast: Pick<Project, "dancers" | "groups">): CommentDoc {
   const { replies: _r, marks, ...rest } = c;
-  const taggedEmails = Object.entries(people).filter(([, p]) => p.dancerId && c.dancerIds.includes(p.dancerId)).map(([email]) => email);
-  return { ...rest, marks: JSON.stringify(marks), taggedEmails, everyone: false };
+  const reached = new Set(reachedDancers(c.dancerIds, cast));
+  const taggedEmails = Object.entries(people).filter(([, p]) => p.dancerId && reached.has(p.dancerId)).map(([email]) => email);
+  return { ...rest, marks: JSON.stringify(marks), taggedEmails, everyone: c.dancerIds.includes(EVERYONE) };
 }
 
 function fromCommentDoc(d: CommentDoc, replies: Reply[]): Comment {
@@ -192,7 +195,7 @@ export async function shareDance(project: Project): Promise<void> {
   batch.set(doc(db, "dances", project.id, "parts", "final"), { json: stable(finalPart(project)) });
   for (const c of project.comments) {
     const author = c.authorEmail ?? me.email;
-    batch.set(doc(db, "dances", project.id, "comments", c.id), { ...commentDoc({ ...c, authorEmail: author }, {}) });
+    batch.set(doc(db, "dances", project.id, "comments", c.id), { ...commentDoc({ ...c, authorEmail: author }, {}, project) });
     for (const r of c.replies) batch.set(doc(db, "dances", project.id, "replies", r.id), { ...r, authorEmail: r.authorEmail ?? me.email, commentId: c.id });
   }
   await batch.commit();
@@ -439,7 +442,7 @@ export function startSync(id: string) {
         seen.add(c.id);
         const mine = c.authorEmail === me.email || !c.authorEmail;
         if (canEdit(role) || mine) {
-          const text = stable(commentDoc({ ...c, authorEmail: c.authorEmail ?? me.email }, people));
+          const text = stable(commentDoc({ ...c, authorEmail: c.authorEmail ?? me.email }, people, p));
           if (syncedComments.get(c.id) !== text) {
             syncedComments.set(c.id, text);
             writes.push(setDoc(doc(db, "dances", id, "comments", c.id), JSON.parse(text)));

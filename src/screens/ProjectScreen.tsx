@@ -5,6 +5,7 @@ import { DriveButton } from "../components/DrivePanel";
 import { HistoryButton } from "../components/HistoryPanel";
 import { startLocalHistory, stopLocalHistory } from "../lib/localHistory";
 import { ShareButton } from "../components/SharePanel";
+import { useMyDancer } from "../lib/me";
 import { canEdit, fetchDance, NeedsSignIn, requestAccess, startSync, stopSync, useSync } from "../lib/cloud";
 import { firebaseConfigured } from "../lib/firebase";
 import { signIn, useGoogle } from "../lib/google/auth";
@@ -109,6 +110,11 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
     if (project && project.stage !== current) update((p) => ({ ...p, stage: current }));
   }, [project, current, update]);
 
+  // Which dancer this person is: matched by the choreographer, or picked here.
+  const [myDancer, setMyDancer] = useMyDancer();
+  const myEmail = useGoogle((s) => s.session?.user.email.toLowerCase() ?? "");
+  const matchedByOwner = useSync((s) => Boolean(myEmail && s.people[myEmail]?.dancerId));
+
   // Undo/redo everywhere except while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -203,7 +209,15 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
       {project.share && !editor && (
         <div className="share-banner">
           <Icon name="eye" size={15} />
-          <span>Shared by {project.share.owner}. You're {role === "assistant" ? "an assistant choreographer: you can comment, and suggest notes for the choreographer to approve" : role === "dancer" ? "a dancer: you can comment and reply" : "a viewer: you can look, not change anything"}.</span>
+          <span className="grow">Shared by {project.share.owner}. You're {role === "assistant" ? "an assistant choreographer: you can comment, and suggest notes for the choreographer to approve" : role === "dancer" ? "a dancer: you can comment and reply" : "a viewer: you can look, not change anything"}.</span>
+          {(role === "dancer" || role === "viewer") && project.dancers.length > 0 && !matchedByOwner && (
+            <label className="small">Which dancer are you?{" "}
+              <select value={myDancer ?? ""} onChange={(e) => setMyDancer(e.target.value || null)}>
+                <option value="">Not in the cast</option>
+                {project.dancers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </label>
+          )}
         </div>
       )}
       {project.share && sync.error && <div className="share-banner is-error"><span>{sync.error}</span></div>}
