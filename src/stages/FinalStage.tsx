@@ -6,13 +6,15 @@ import { cancelExport, exportMp4, ffmpegReady } from "../lib/exportVideo";
 import { editedLength, editedTimeAt, lineUpPart, newEdit, partStart, segmentAt, soundtrack, split, trimAt, videoTimeAt } from "../lib/finalEdit";
 import { isPlain, LOOKS, NO_LOOK, svgMatrix } from "../lib/looks";
 import { buildScript, momentLabel } from "../lib/script";
-import { saveToDrive } from "../lib/driveSync";
+import { addUploadedVideo, addVideos, newVideos, saveToDrive, saveVideoToDrive } from "../lib/driveSync";
+import type { DriveFile } from "../lib/google/drive";
+import { canEdit } from "../lib/cloud";
+import { DrivePicker } from "./rehearsal/DrivePicker";
 import { useGoogle } from "../lib/google/auth";
 import { getMedia } from "../lib/media";
-import { saveFile } from "../lib/storage";
 import { useProject } from "../lib/store";
 import type { FinalEdit, Look, Segment, Take } from "../lib/types";
-import { clamp, formatPrecise, formatTime, uid } from "../lib/util";
+import { clamp, formatPrecise, formatTime } from "../lib/util";
 import { decodeVideoAudio, trusted, videoDuration } from "../lib/video";
 import { EditStrip, useThumbnails } from "./final/EditStrip";
 import { useLineUp } from "./video/LineUp";
@@ -56,15 +58,45 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
     commit((p) => ({ ...p, edit: newEdit(t) }));
     setSelectedId(null);
   };
+  // The final recording comes from this computer (kept here and saved to the dance's Drive folder) or from Drive.
+  const editor = !project.share || canEdit(project.share.role);
+  const signedIn = useGoogle((s) => Boolean(s.session) && !s.expired);
+  const link = project.drive;
+  const [uploading, setUploading] = useState<number | null>(null); // fraction saved to Drive
   async function upload(files: FileList | File[] | null) {
     const file = Array.from(files ?? []).find((f) => f.type.startsWith("video/"));
-    if (!file) return;
-    const id = uid("t_");
-    const fileKey = `take_${id}`;
-    await saveFile(fileKey, file);
-    const added: Take = { id, name: file.name.replace(/\.[^.]+$/, ""), fileKey, mime: file.type, duration: await videoDuration(file), start: 0, origin: "uploaded", kind: "final", synced: "unsynced", createdAt: Date.now() };
-    commit((p) => ({ ...p, takes: [...p.takes, added], edit: newEdit(added) }));
+    if (!file || !editor) return;
+    stop();
+    const added = await addUploadedVideo(file, "final");
+    commit((p) => ({ ...p, edit: newEdit(added) }));
+    setSelectedId(null);
     if (useProject.getState().project!.clips.length) void lineUp(added, file);
+    if (!link || !signedIn) return setNotice(`The recording is only on this computer for now. ${link ? "Sign in with Google" : "Link the troupe's Drive folder (the Drive button)"} to save it to Drive too.`);
+    setUploading(0);
+    try {
+      await saveVideoToDrive(added, file, setUploading);
+    } catch (e) {
+      setNotice(`Couldn't save ${added.name} to Drive (it's kept on this computer): ${e instanceof Error ? e.message : e}`);
+    } finally {
+      setUploading(null);
+    }
+  }
+  const [driveFiles, setDriveFiles] = useState<DriveFile[] | null>(null); // the picker, when open
+  const [checking, setChecking] = useState(false);
+  async function pickFromDrive() {
+    setChecking(true);
+    try {
+      setDriveFiles(await newVideos(true));
+    } catch (e) {
+      setNotice(`Couldn't check the Drive folder: ${e instanceof Error ? e.message : e}`);
+    } finally {
+      setChecking(false);
+    }
+  }
+  function takeDriveVideo(files: DriveFile[]) {
+    setDriveFiles(null);
+    const [added] = addVideos(files.slice(0, 1), "final");
+    if (added) choose(added); // downloads, then lines up with the music
   }
 
   // ---- the video, its sound, and the music ----
@@ -92,6 +124,13 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
       setBlob(file);
       setUrl(made);
       setTime(0);
+      // A video picked from Drive is lined up with the music once it's downloaded.
+      const current = useProject.getState().project!.takes.find((t) => t.id === take.id);
+      if (current?.driveId && current.synced === "unsynced" && editor) {
+        const length = current.duration || (await videoDuration(file));
+        if (!current.duration) commit((p) => ({ ...p, takes: p.takes.map((t) => (t.id === take.id ? { ...t, duration: length } : t)) }));
+        if (useProject.getState().project!.clips.length) void lineUp({ ...current, duration: length }, file);
+      }
       try {
         const sound = await decodeVideoAudio(file, engine.context());
         if (!cancelled) setVideoSound(sound);
@@ -248,7 +287,6 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
   const [size, setSize] = useState<number | null>(720);
   const [exporting, setExporting] = useState<Exporting>({ kind: "idle" });
   useEffect(() => () => { if (exporting.kind === "done") URL.revokeObjectURL(exporting.url); }, [exporting]);
-  const signedIn = useGoogle((s) => Boolean(s.session) && !s.expired);
   const [driveSave, setDriveSave] = useState<DriveSave>(null);
   const exportToDrive = async (out: Blob, name: string) => {
     setDriveSave({ kind: "saving", fraction: 0 });
@@ -336,6 +374,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
       <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
         <filter id="final-look" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values={svgMatrix(look)} /></filter>
       </svg>
+      {driveFiles && link && <DrivePicker single where="the dance" folderName={link.folderName} files={driveFiles} onAdd={takeDriveVideo} onClose={() => setDriveFiles(null)} />}
       <input ref={fileInput} type="file" accept="video/*" hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
 
       <div className="final-body">
@@ -379,11 +418,12 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
             </>
           ) : (
             <div className="final-empty">
-              <button className="dropzone rh-drop" onClick={() => fileInput.current?.click()}>
+              <button className="dropzone rh-drop" disabled={!editor} onClick={() => fileInput.current?.click()}>
                 <span className="dropzone-icon"><Icon name="cloud" size={30} /></span>
-                <strong>Upload the final recording</strong>
-                <span className="muted">Drop a video here or click to choose. The phone's sound is swapped for your clean music cut, lined up automatically.</span>
+                <strong>{editor ? "Upload the final recording" : "No final edit yet"}</strong>
+                <span className="muted">{editor ? `Drop a video here or click to choose${link && signedIn ? " (it's saved to the Drive folder too)" : ""}. The phone's sound is swapped for your clean music cut, lined up automatically.` : "The choreographer hasn't started the final edit."}</span>
               </button>
+              {editor && link && signedIn && <button className="btn" disabled={checking} onClick={() => void pickFromDrive()}><Icon name="drive" size={15} /> {checking ? "Checking Drive…" : "Pick from Drive"}</button>}
               {videos.length > 0 && <><p className="muted small">Or edit a video you already have:</p>{picker}</>}
             </div>
           )}
@@ -398,7 +438,13 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
                 <summary><strong>{take.name}</strong> <span className="muted small">{formatTime(take.duration)} · change</span></summary>
                 {picker}
               </details>
-              <button className="btn btn-sm" onClick={() => fileInput.current?.click()}><Icon name="cloud" size={15} /> Upload final recording</button>
+              {editor && (
+                <div className="row">
+                  <button className="btn btn-sm" onClick={() => fileInput.current?.click()}><Icon name="cloud" size={15} /> Upload from device</button>
+                  {link && signedIn && <button className="btn btn-sm" disabled={checking} onClick={() => void pickFromDrive()}><Icon name="drive" size={15} /> {checking ? "Checking…" : "Pick from Drive"}</button>}
+                </div>
+              )}
+              {uploading !== null && <div className="rh-progress"><span className="muted small">Saving to Drive… {Math.round(uploading * 100)}%</span><div className="rh-progress-bar"><div style={{ width: `${uploading * 100}%` }} /></div></div>}
             </section>
 
             <section className="panel-section">

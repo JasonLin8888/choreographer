@@ -5,7 +5,7 @@ import { getAuthor, setAuthor } from "../lib/author";
 import { taggedIds } from "../lib/comments";
 import { dancerLabels, phaseAt, shownAt, timeFormations } from "../lib/blocking";
 import { timelineDuration } from "../lib/counts";
-import { addVideos, hideFromApp, newVideos, saveToDrive } from "../lib/driveSync";
+import { addUploadedVideo, addVideos, hideFromApp, newVideos, saveVideoToDrive } from "../lib/driveSync";
 import type { DriveFile } from "../lib/google/drive";
 import { DrivePicker } from "./rehearsal/DrivePicker";
 import { useGoogle } from "../lib/google/auth";
@@ -111,13 +111,25 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   async function sendToDrive(target: Take, blob: Blob) {
     setUploads((u) => ({ ...u, [target.id]: 0 }));
     try {
-      const file = await saveToDrive(blob, `${target.name}.${extensionFor(target.mime)}`, "rehearsal", (f) => setUploads((u) => ({ ...u, [target.id]: f })));
-      commit((p) => ({ ...p, takes: p.takes.map((t) => (t.id === target.id ? { ...t, driveId: file.id } : t)) }));
+      await saveVideoToDrive(target, blob, (f) => setUploads((u) => ({ ...u, [target.id]: f })));
     } catch (e) {
       setNotice(`Couldn't save ${target.name} to Drive (it's kept on this computer): ${e instanceof Error ? e.message : e}`);
     } finally {
       setUploads(({ [target.id]: _, ...rest }) => rest);
     }
+  }
+
+  // Videos from this computer are kept here at once and saved to the Drive folder, so everyone can watch them.
+  const fileInput = useRef<HTMLInputElement>(null);
+  async function uploadVideos(files: FileList | File[] | null) {
+    const list = Array.from(files ?? []).filter((f) => f.type.startsWith("video/"));
+    for (const [i, file] of list.entries()) {
+      const added = await addUploadedVideo(file, "rehearsal");
+      if (i === 0) setVideoId(added.id);
+      if (useProject.getState().project!.clips.length) void lineUp(added, file);
+      if (link && signedIn) void sendToDrive(added, file);
+    }
+    if (list.length && !(link && signedIn)) setNotice(`${list.length > 1 ? "These videos are" : "This video is"} only on this computer for now. ${link ? "Sign in with Google" : "Link the troupe's Drive folder (the Drive button)"}, then use “Save to Drive” so everyone can watch.`);
   }
 
   function addFromDrive(files: DriveFile[]) {
@@ -418,16 +430,22 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   };
 
   return (
-    <main className="stage rehearsal-stage">
+    <main className="stage rehearsal-stage" onDragOver={(e) => editor && e.dataTransfer.types.includes("Files") && e.preventDefault()} onDrop={(e) => { if (!editor || !e.dataTransfer.files.length) return; e.preventDefault(); void uploadVideos(e.dataTransfer.files); }}>
       {picking && link && <DrivePicker folderName={link.folderName} files={available} onAdd={addFromDrive} onClose={() => setPicking(false)} />}
       <div className="rehearsal-body">
         <aside className="takes-panel rh-videos" aria-label="Rehearsal videos">
-          {editor && link && signedIn && (
-            <div className="takes-actions single">
-              <button className="btn btn-sm" disabled={checking} onClick={() => void checkDrive(true)}>
-                <Icon name="drive" size={15} /> {checking ? "Checking Drive…" : "Add from Drive"}
-                {available.length > 0 && !checking && <span className="rh-new-count">{available.length} new</span>}
+          {editor && (
+            <div className={`takes-actions${link && signedIn ? "" : " single"}`}>
+              {link && signedIn && (
+                <button className="btn btn-sm" disabled={checking} onClick={() => void checkDrive(true)}>
+                  <Icon name="drive" size={15} /> {checking ? "Checking Drive…" : "Add from Drive"}
+                  {available.length > 0 && !checking && <span className="rh-new-count">{available.length} new</span>}
+                </button>
+              )}
+              <button className="btn btn-sm" title={link && signedIn ? "Saved to the Drive folder too, so everyone can watch" : undefined} onClick={() => fileInput.current?.click()}>
+                <Icon name="cloud" size={15} /> Upload from device
               </button>
+              <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={(e) => { void uploadVideos(e.target.files); e.target.value = ""; }} />
             </div>
           )}
           {link ? (
@@ -533,11 +551,11 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
               </div>
             </>
           ) : (
-            <button className="dropzone rh-drop" disabled={videos.length > 0 || !editor || !link || !signedIn} onClick={() => void checkDrive(true)}>
-              <span className="dropzone-icon"><Icon name="drive" size={30} /></span>
-              <strong>{videos.length ? "Pick a video on the left" : !editor ? "No rehearsal videos yet" : link ? "Add rehearsal videos from Drive" : "Link the troupe's Drive folder"}</strong>
-              <span className="muted">{videos.length || !editor ? "Then pause on any frame to comment, draw on it, and tag dancers." : link ? "Pick videos from the folder. Then pause on any frame to comment, draw on it, and tag dancers." : "Use the Drive button at the top, then add videos from the folder."}</span>
-            </button>
+              <button className="dropzone rh-drop" disabled={videos.length > 0 || !editor} onClick={() => (link && signedIn ? void checkDrive(true) : fileInput.current?.click())}>
+                <span className="dropzone-icon"><Icon name={link && signedIn ? "drive" : "cloud"} size={30} /></span>
+                <strong>{videos.length ? "Pick a video on the left" : !editor ? "No rehearsal videos yet" : link && signedIn ? "Add rehearsal videos from Drive" : "Upload rehearsal videos"}</strong>
+                <span className="muted">{videos.length || !editor ? "Then pause on any frame to comment, draw on it, and tag dancers." : link && signedIn ? "Pick videos from the folder, or drop videos from this computer here (they're saved to the folder too)." : "Drop videos here or click to choose. Link the troupe's Drive folder (the Drive button) so everyone can watch them."}</span>
+              </button>
           )}
           {notice && <p className="hint record-notice">{notice} <button className="link" onClick={() => setNotice(null)}>OK</button></p>}
         </section>

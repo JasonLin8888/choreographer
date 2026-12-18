@@ -1,5 +1,7 @@
 import { DriveError, findFolder, getFolder, listFolder, makeFolder, upload, type DriveFile } from "./google/drive";
 import { getMedia } from "./media";
+import { saveFile } from "./storage";
+import { extensionFor, videoDuration } from "./video";
 import { useProject } from "./store";
 import type { DriveLink, Take } from "./types";
 import { uid } from "./util";
@@ -21,24 +23,25 @@ export function unlinkFolder() {
   commit((p) => ({ ...p, drive: null }));
 }
 
-export const isVideoFromRehearsal = (f: DriveFile) => f.appKind !== "final";
+// Final exports ("final") and final recordings uploaded in the final edit ("recording") aren't rehearsal videos.
+export const isVideoFromRehearsal = (f: DriveFile) => f.appKind !== "final" && f.appKind !== "recording";
 
-// The linked folder's videos (and its subfolders') that aren't in Rehearsal yet, newest first, to pick from. Videos
-// taken out of the app ("Remove") and final exports aren't offered.
-export async function newVideos(): Promise<DriveFile[]> {
+// The linked folder's videos (and its subfolders') that aren't in the dance yet, newest first, to pick from. Videos
+// taken out of the app ("Remove") aren't offered, nor final exports; Rehearsal also leaves out final recordings.
+export async function newVideos(forFinal = false): Promise<DriveFile[]> {
   const link = project().drive;
   if (!link) return [];
   const files = await listFolder(link.folderId, "video");
   const p = project();
   const known = new Set([...p.takes.map((t) => t.driveId), ...(p.drive?.hidden ?? [])]);
-  return files.filter((f) => !known.has(f.id) && isVideoFromRehearsal(f)).sort((a, b) => Date.parse(b.modifiedTime ?? "0") - Date.parse(a.modifiedTime ?? "0"));
+  return files.filter((f) => !known.has(f.id) && (forFinal ? f.appKind !== "final" : isVideoFromRehearsal(f))).sort((a, b) => Date.parse(b.modifiedTime ?? "0") - Date.parse(a.modifiedTime ?? "0"));
 }
 
-// Add picked Drive videos to Rehearsal (each downloads when it's first opened). Returns the new takes.
-export function addVideos(files: DriveFile[]): Take[] {
+// Add picked Drive videos to Rehearsal or the final edit (each downloads when it's first opened). Returns the new takes.
+export function addVideos(files: DriveFile[], kind: "rehearsal" | "final" = "rehearsal"): Take[] {
   const added: Take[] = files.map((f) => {
     const id = uid("t_");
-    return { id, name: f.name.replace(/\.[^.]+$/, ""), folder: f.folder, fileKey: `take_${id}`, mime: f.mimeType, duration: f.duration ?? 0, start: 0, origin: "uploaded", kind: "rehearsal", synced: "unsynced", createdAt: f.modifiedTime ? Date.parse(f.modifiedTime) : Date.now(), driveId: f.id };
+    return { id, name: f.name.replace(/\.[^.]+$/, ""), folder: f.folder, fileKey: `take_${id}`, mime: f.mimeType, duration: f.duration ?? 0, start: 0, origin: "uploaded", kind, synced: "unsynced", createdAt: f.modifiedTime ? Date.parse(f.modifiedTime) : Date.now(), driveId: f.id };
   });
   if (added.length) commit((p) => ({ ...p, takes: [...p.takes, ...added] }));
   return added;
@@ -68,7 +71,7 @@ async function saveFolder(): Promise<string> {
 
 const forgetSaveFolder = () => commit((p) => ({ ...p, drive: p.drive && { ...p.drive, saveFolderId: undefined, saveFolderName: undefined, saveInside: undefined } }));
 
-export async function saveToDrive(blob: Blob, name: string, kind: "song" | "rehearsal" | "final", onProgress?: (f: number) => void): Promise<DriveFile> {
+export async function saveToDrive(blob: Blob, name: string, kind: "song" | "rehearsal" | "recording" | "final", onProgress?: (f: number) => void): Promise<DriveFile> {
   const target = await saveFolder();
   try {
     return await upload(blob, name, target, kind, onProgress);
@@ -103,4 +106,20 @@ export async function saveSongs(onEach?: (name: string) => void): Promise<number
 
 export function hideFromApp(driveId: string) {
   commit((p) => ({ ...p, drive: p.drive && { ...p.drive, hidden: [...new Set([...p.drive.hidden, driveId])] } }));
+}
+
+// A video uploaded from this computer: kept in the browser at once, so it can be watched and lined up while it saves.
+export async function addUploadedVideo(file: File, kind: "rehearsal" | "final"): Promise<Take> {
+  const id = uid("t_");
+  const fileKey = `take_${id}`;
+  await saveFile(fileKey, file);
+  const take: Take = { id, name: file.name.replace(/\.[^.]+$/, ""), fileKey, mime: file.type, duration: await videoDuration(file), start: 0, origin: "uploaded", kind, synced: "unsynced", createdAt: Date.now() };
+  commit((p) => ({ ...p, takes: [...p.takes, take] }));
+  return take;
+}
+
+// Save an uploaded video to the dance's Drive folder, so everyone it's shared with can watch it.
+export async function saveVideoToDrive(take: Take, blob: Blob, onProgress?: (f: number) => void): Promise<void> {
+  const file = await saveToDrive(blob, `${take.name}.${extensionFor(take.mime)}`, take.kind === "final" ? "recording" : "rehearsal", onProgress);
+  commit((p) => ({ ...p, takes: p.takes.map((t) => (t.id === take.id ? { ...t, driveId: file.id } : t)) }));
 }

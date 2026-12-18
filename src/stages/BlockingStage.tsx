@@ -65,7 +65,9 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
   const holding = phase.kind === "hold" ? timed[phase.index] : null;
   const target = phase.kind === "move" ? timed[phase.to] : holding;
   const targetIndex = phase.kind === "move" ? phase.to : phase.kind === "hold" ? phase.index : -1;
-  const editable = !playing && !!holding;
+  // Dancers, viewers and assistants look at the blocking but can't change it (assistants suggest changes as notes).
+  const canChange = !project.share || canEdit(project.share.role);
+  const editable = canChange && !playing && !!holding;
   const plan = targetIndex > 0 ? plans.get(targetIndex) : undefined;
   const pathsShown = showPaths && plan
     ? [...plan.legs].filter(([, leg]) => Math.hypot(leg.to.x - leg.from.x, leg.to.y - leg.from.y) > 0.05).map(([id, leg]) => ({
@@ -197,20 +199,20 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
   return (
     <main className="stage blocking-stage">
       <div className="toolbar">
-        <button className="btn btn-sm btn-primary" onClick={addFormation} disabled={playing} title="Add a formation at the playhead">
+        {canChange && <button className="btn btn-sm btn-primary" onClick={addFormation} disabled={playing} title="Add a formation at the playhead">
           <Icon name="plus" size={15} /> Formation at playhead
-        </button>
-        <div className="seg" role="group" aria-label="New formations snap to">
+        </button>}
+        {canChange && <div className="seg" role="group" aria-label="New formations snap to">
           <span className="seg-label">Snap to</span>
           <button aria-pressed={onCountOne} onClick={() => setOnCountOne(true)}>count 1</button>
           <button aria-pressed={!onCountOne} onClick={() => setOnCountOne(false)}>any count</button>
-        </div>
-        <div className="seg" role="group" aria-label="Grid">
+        </div>}
+        {canChange && <div className="seg" role="group" aria-label="Grid">
           <span className="seg-label">Grid</span>
           {[[1, "1"], [0.5, "½"], [0, "off"]].map(([v, l]) => (
             <button key={l} aria-pressed={snapStep === v} onClick={() => setSnapStep(v as number)}>{l}</button>
           ))}
-        </div>
+        </div>}
         <button className={`toggle${showNames ? " toggle-on" : ""}`} aria-pressed={showNames} onClick={() => setShowNames(!showNames)}>Names</button>
         <div className="seg" role="group" aria-label="Paths">
           <span className="seg-label">Paths</span>
@@ -218,7 +220,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
           <button aria-pressed={!planned} onClick={() => setPlanned(false)}>straight</button>
         </div>
         <button className={`toggle${showPaths ? " toggle-on" : ""}`} aria-pressed={showPaths} onClick={() => setShowPaths(!showPaths)}>Show paths</button>
-        <span className="toolbar-hint small muted">Drag dancers · shift-click or drag a box to pick several · arrows nudge · drag to the wings to take offstage · [ ] jump between formations</span>
+        <span className="toolbar-hint small muted">{canChange ? <>Drag dancers · shift-click or drag a box to pick several · arrows nudge · drag to the wings to take offstage · [ ] jump between formations</> : "View only: click a dancer to pick them out · [ ] jump between formations"}</span>
       </div>
 
       <div className="blocking-body">
@@ -231,6 +233,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
           onAdd={addDancers}
           onRename={(id, name) => commit((p) => ({ ...p, dancers: p.dancers.map((d) => (d.id === id ? { ...d, name } : d)) }))}
           onColor={(id, color) => commit((p) => ({ ...p, dancers: p.dancers.map((d) => (d.id === id ? { ...d, color } : d)) }))}
+          readOnly={!canChange}
           onRemove={(id) => commit((p) => ({
             ...p,
             dancers: p.dancers.filter((d) => d.id !== id),
@@ -246,7 +249,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
           <StageView dancers={project.dancers} labels={labels} shown={shown} editable={editable} selected={selected} snapStep={snapStep} showNames={showNames} paths={pathsShown} flagged={flagged} onSelect={setSelected} onDrop={setSpots} />
           {!project.dancers.length && <p className="stage-hint">Add your dancers on the left to get started.</p>}
           {!!project.dancers.length && !timed.length && <p className="stage-hint">Move the playhead to where the first formation starts and press <strong>Formation at playhead</strong>.</p>}
-          {phase.kind === "move" && !playing && <p className="stage-hint">Dancers are moving here. Go to a formation (◆ below) to move them.</p>}
+          {canChange && phase.kind === "move" && !playing && <p className="stage-hint">Dancers are moving here. Go to a formation (◆ below) to move them.</p>}
         </div>
 
         <aside className="formation-panel" aria-label="Formation">
@@ -261,6 +264,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
                 key={target.formation.id + target.formation.name}
                 defaultValue={target.formation.name}
                 aria-label="Formation name"
+                readOnly={!canChange}
                 onBlur={(e) => e.target.value.trim() && e.target.value !== target.formation.name && commit((p) => updateFormation(p, target.formation.id, (f) => ({ ...f, name: e.target.value.trim() })))}
                 onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
               />
@@ -274,19 +278,19 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
                 <dd>{Object.keys(target.formation.spots).length} on stage</dd>
                 <LastEdited id={target.formation.id} />
               </dl>
-              {!playing && Math.abs(position - target.time) > 0.05 && (
+              {canChange && !playing && Math.abs(position - target.time) > 0.05 && (
                 <button className="btn btn-sm" title="Set this formation on the count where the playhead is, instead of where it is now" onClick={() => {
                   const time = snapToCount(blocks, position, onCountOne);
                   const moment = songMomentAt(project, time + 1e-3);
                   if (moment) commit((p) => updateFormation(p, target.formation.id, (f) => ({ ...f, ...moment })));
                 }}>Move it to {momentLabel(blocks, n, snapToCount(blocks, position, onCountOne))}</button>
               )}
-              <FormationVersions formation={target.formation} canRestore={!project.share || canEdit(project.share.role)} />
+              <FormationVersions formation={target.formation} canRestore={canChange} />
 
               {targetIndex > 0 && (
                 <section className="panel-section">
                   <h4>Transition into it</h4>
-                  <div className="seg" role="group" aria-label="Transition length in counts">
+                  {canChange && <div className="seg" role="group" aria-label="Transition length in counts">
                     {TRANSITIONS.map((c) => (
                       <button key={c} aria-pressed={target.formation.transition === c} onClick={() => commit((p) => updateFormation(p, target.formation.id, (f) => ({ ...f, transition: c })))}>{c}</button>
                     ))}
@@ -304,7 +308,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
                       }}
                     />
                     <button aria-pressed={target.formation.transition === null} onClick={() => commit((p) => updateFormation(p, target.formation.id, (f) => ({ ...f, transition: null })))}>untimed</button>
-                  </div>
+                  </div>}
                   <p className="muted small">
                     {target.formation.transition === null
                       ? "Not timed yet: dancers spread the move over the whole time since the last formation."
@@ -340,7 +344,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
                     </ul>
                   )}
                   {planned && <p className="muted small">Paths curve or start a count or two late to keep dancers apart. Dashed lines show where each dancer goes.</p>}
-                  {holding && phase.kind === "hold" && (
+                  {canChange && holding && phase.kind === "hold" && (
                     <>
                       <button className="btn btn-sm" title="Swap who stands where so everyone walks as little as possible" onClick={() => {
                         const prev = timed[targetIndex - 1].formation;
@@ -360,7 +364,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
                 </section>
               )}
 
-              {holding && selected.size > 0 && (
+              {canChange && holding && selected.size > 0 && (
                 <section className="panel-section">
                   <h4>{selected.size} selected</h4>
                   {selectedOn.length > 0 && (
@@ -377,9 +381,9 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
                 </section>
               )}
 
-              <button className="btn btn-sm btn-ghost btn-danger delete-formation" onClick={() => commit((p) => ({ ...p, formations: p.formations.filter((f) => f.id !== target.formation.id) }))}>
+              {canChange && <button className="btn btn-sm btn-ghost btn-danger delete-formation" onClick={() => commit((p) => ({ ...p, formations: p.formations.filter((f) => f.id !== target.formation.id) }))}>
                 <Icon name="trash" size={14} /> Delete formation
-              </button>
+              </button>}
             </>
           ) : (
             <p className="muted small">No formations yet. Each formation is set on a count, and dancers move into it over the counts before.</p>

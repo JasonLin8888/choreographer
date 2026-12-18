@@ -16,9 +16,10 @@ interface Props {
   onRename: (id: string, name: string) => void;
   onColor: (id: string, color: string) => void;
   onRemove: (id: string) => void;
+  readOnly?: boolean; // someone who can't change the dance only sees the cast
 }
 
-export function DancersPanel({ dancers, labels, onstage, selected, onSelect, onAdd, onRename, onColor, onRemove }: Props) {
+export function DancersPanel({ dancers, labels, onstage, selected, onSelect, onAdd, onRename, onColor, onRemove, readOnly }: Props) {
   const [name, setName] = useState("");
   const [bulk, setBulk] = useState<string | null>(null);
   const [colorFor, setColorFor] = useState<string | null>(null);
@@ -27,10 +28,10 @@ export function DancersPanel({ dancers, labels, onstage, selected, onSelect, onA
     <aside className="dancers-panel" aria-label="Dancers">
       <header className="panel-head">
         <h3>Dancers <span className="muted small">{dancers.length}</span></h3>
-        <button className="btn btn-sm btn-ghost" onClick={() => setBulk(bulk === null ? "" : null)}>{bulk === null ? "Paste a list" : "Cancel"}</button>
+        {!readOnly && <button className="btn btn-sm btn-ghost" onClick={() => setBulk(bulk === null ? "" : null)}>{bulk === null ? "Paste a list" : "Cancel"}</button>}
       </header>
 
-      {bulk !== null ? (
+      {readOnly ? null : bulk !== null ? (
         <div className="bulk-add">
           <textarea rows={8} autoFocus value={bulk} onChange={(e) => setBulk(e.target.value)} placeholder={"One name per line\nJason Lin\nAmy Chen\n…"} />
           <button
@@ -66,6 +67,7 @@ export function DancersPanel({ dancers, labels, onstage, selected, onSelect, onA
               className="swatch"
               style={{ background: d.color }}
               aria-label={`Color for ${d.name}`}
+              disabled={readOnly}
               onClick={(e) => {
                 e.stopPropagation();
                 setColorFor(colorFor === d.id ? null : d.id);
@@ -78,6 +80,7 @@ export function DancersPanel({ dancers, labels, onstage, selected, onSelect, onA
               defaultValue={d.name}
               key={d.name}
               aria-label="Name"
+              readOnly={readOnly}
               onClick={(e) => e.stopPropagation()}
               onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== d.name ? onRename(d.id, e.target.value.trim()) : (e.target.value = d.name)}
               onKeyDown={(e) => {
@@ -86,7 +89,7 @@ export function DancersPanel({ dancers, labels, onstage, selected, onSelect, onA
               }}
             />
             {!onstage.has(d.id) && <span className="note-tag">off</span>}
-            <button className="icon-btn row-delete" aria-label={`Remove ${d.name}`} title="Remove from the piece" onClick={(e) => { e.stopPropagation(); onRemove(d.id); }}><Icon name="trash" size={14} /></button>
+            {!readOnly && <button className="icon-btn row-delete" aria-label={`Remove ${d.name}`} title="Remove from the piece" onClick={(e) => { e.stopPropagation(); onRemove(d.id); }}><Icon name="trash" size={14} /></button>}
             {colorFor === d.id && (
               <div className="palette" onClick={(e) => e.stopPropagation()}>
                 {PALETTE.map((c) => (
