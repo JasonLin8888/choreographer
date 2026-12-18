@@ -59,6 +59,7 @@ export interface Note {
   createdAt: number;
   updatedAt: number;
   takeId?: string; // written while watching this video
+  suggestedBy?: string; // a suggestion from an assistant choreographer (their email), waiting for the owner to approve
 }
 
 // A piece of a song placed on the timeline.
@@ -94,6 +95,7 @@ export interface Project {
   eq: EqSettings;
   masterGainDb: number;
   notes: Note[];
+  suggestions?: Note[]; // assistants' suggested notes, waiting for approval (shared dances only)
   dancers: Dancer[];
   formations: Formation[];
   takes: Take[];
@@ -104,7 +106,7 @@ export interface Project {
 }
 
 // Who can do what in a shared dance. owner: the choreographer who shared it. co: a co-choreographer (edits everything).
-// assistant: an assistant choreographer (comments now; suggests changes for the owner to approve, later). dancer: sees
+// assistant: an assistant choreographer (comments, and suggests notes for the owner to approve). dancer: sees
 // the stages the owner allows, comments and replies. viewer: sees, doesn't comment.
 export type Role = "owner" | "co" | "assistant" | "dancer" | "viewer";
 

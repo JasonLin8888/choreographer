@@ -4,7 +4,7 @@ rules_version = '2';
 // Firestore Database > Rules > Publish.
 //
 // Roles: the owner shares the dance; people are invited by email as co (co-choreographer: edits everything),
-// assistant (comments; suggestions later), dancer (comments and replies), or viewer. "Anyone with the
+// assistant (comments, and suggests notes for the owner to approve), dancer (comments and replies), or viewer. "Anyone with the
 // link" makes everyone else signed in a viewer or a commenter (like a dancer).
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -73,6 +73,15 @@ service cloud.firestore {
         allow create: if signedIn() && request.resource.data.authorEmail == me() && canComment(role(id));
         allow update: if signedIn() && resource.data.authorEmail == me() && request.resource.data.authorEmail == me();
         allow delete: if isEditor(role(id)) || (signedIn() && resource.data.authorEmail == me());
+      }
+
+      // Notes suggested by assistant choreographers: the choreography team reads them; an assistant writes their own;
+      // an editor approves one (copies it into the notes) or turns it down, and either way deletes it.
+      match /suggestions/{suggestion} {
+        allow read: if isTeam(role(id));
+        allow create: if role(id) == 'assistant' && request.resource.data.suggestedBy == me();
+        allow update: if role(id) == 'assistant' && resource.data.suggestedBy == me() && request.resource.data.suggestedBy == me();
+        allow delete: if isEditor(role(id)) || (signedIn() && resource.data.suggestedBy == me());
       }
 
       // Who changed what: written by the editors as they edit (each their own entries); read by the choreography team

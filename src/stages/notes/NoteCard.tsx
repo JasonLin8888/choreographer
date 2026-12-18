@@ -78,40 +78,50 @@ interface CardProps {
   onDelete: () => void;
   onSave: (text: string) => void;
   onCancel: () => void;
+  canChange: boolean; // edit and delete it
+  onApprove?: () => void; // a suggestion, for an editor: approve it (turning it down deletes it)
 }
 
-export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, onEdit, onDelete, onSave, onCancel }: CardProps) {
+export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, onEdit, onDelete, onSave, onCancel, canChange, onApprove }: CardProps) {
+  const suggestion = Boolean(note.suggestedBy);
   const edit = useSync((s) => lastEditOf(s.history, note.id));
   const editedByOther = edit && edit.by.name !== note.author;
   return (
-    <article className={`note-card note-${note.on}${active ? " is-now" : ""}${repeat ? " is-repeat" : ""}`} onClick={() => !editing && onSeek()}>
+    <article className={`note-card note-${note.on}${active ? " is-now" : ""}${repeat ? " is-repeat" : ""}${suggestion ? " is-suggestion" : ""}`} onClick={() => !editing && onSeek()}>
       <header className="note-head">
         <Avatar name={note.author} />
         <div className="note-who">
           <strong>{note.author}</strong>
           <span className="muted small" title={editedLabel(edit)}>{relativeDate(note.updatedAt)}{editedByOther && ` · edited by ${edit.by.name}`}</span>
         </div>
-        {!editing && (
+        {!editing && canChange && (
           <div className="note-actions">
             <button className="icon-btn" title="Edit" aria-label="Edit note" onClick={(e) => { e.stopPropagation(); onEdit(); }}><Icon name="pencil" size={15} /></button>
             <button className="icon-btn" title="Delete" aria-label="Delete note" onClick={(e) => { e.stopPropagation(); onDelete(); }}><Icon name="trash" size={15} /></button>
           </div>
         )}
       </header>
-      <p className="note-anchor">{anchor}{repeat && <span className="note-tag">repeat</span>}{from && <span className="note-tag">from {from}</span>}</p>
+      <p className="note-anchor">{suggestion && <span className="note-tag suggestion-tag">suggestion</span>}{anchor}{repeat && <span className="note-tag">repeat</span>}{from && <span className="note-tag">from {from}</span>}</p>
       {editing ? <NoteEditor initial={note.text} placeholder="Edit the note" onSave={onSave} onCancel={onCancel} /> : <p className="note-text">{note.text}</p>}
+      {onApprove && !editing && (
+        <div className="suggestion-actions" onClick={(e) => e.stopPropagation()}>
+          <button className="btn btn-sm btn-primary" onClick={onApprove}>Approve</button>
+          <button className="btn btn-sm btn-ghost" onClick={onDelete}>Turn down</button>
+        </div>
+      )}
+      {suggestion && !onApprove && !editing && <p className="muted small suggestion-wait">Waiting for the choreographer to approve</p>}
     </article>
   );
 }
 
-export function DraftCard({ author, anchor, on, onSave, onCancel }: { author: string; anchor: string; on: Note["on"]; onSave: (text: string) => void; onCancel: () => void }) {
+export function DraftCard({ author, anchor, on, suggest, onSave, onCancel }: { author: string; anchor: string; on: Note["on"]; suggest?: boolean; onSave: (text: string) => void; onCancel: () => void }) {
   return (
-    <article className={`note-card note-${on} note-draft`}>
+    <article className={`note-card note-${on} note-draft${suggest ? " is-suggestion" : ""}`}>
       <header className="note-head">
         <Avatar name={author} />
         <div className="note-who"><strong>{author}</strong></div>
       </header>
-      <p className="note-anchor">{anchor}</p>
+      <p className="note-anchor">{suggest && <span className="note-tag suggestion-tag">suggestion</span>}{anchor}</p>
       <NoteEditor placeholder={on === "count" ? "e.g. hit the arms out on 5, body roll 6-7-8" : "e.g. point to the crowd on this lyric"} onSave={onSave} onCancel={onCancel} />
     </article>
   );

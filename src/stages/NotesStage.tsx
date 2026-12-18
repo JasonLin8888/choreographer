@@ -7,6 +7,8 @@ import { countAt, timelineDuration } from "../lib/counts";
 import { bestMatch, lyricsFromResult, searchLrclib, searchPhrase } from "../lib/lyrics";
 import { blockAt, blockLabel, buildScript, lineAt, placeNotes, songMomentAt, type Block, type PlacedNote, type ScriptLine } from "../lib/script";
 import { useProject } from "../lib/store";
+import { canEdit } from "../lib/cloud";
+import { useGoogle } from "../lib/google/auth";
 import type { CountsPerPhrase, Note, Project } from "../lib/types";
 import { formatTime, uid } from "../lib/util";
 import { CountStrip } from "./notes/CountStrip";
@@ -54,7 +56,16 @@ function anchorText(project: Project, block: Block | undefined, on: Note["on"], 
   return `${where} · ${countName(project, sourceId, songTime)}`;
 }
 
+// What this person may do with notes: editors change them; assistants suggest notes (and change their own suggestions);
+// dancers and viewers only read.
+interface Powers {
+  edit: boolean;
+  suggest: boolean;
+  email: string;
+}
+
 interface RowProps {
+  powers: Powers;
   project: Project;
   block: Block;
   isNow: boolean;
@@ -75,9 +86,10 @@ interface RowActions {
   edit: (id: string | null) => void;
   saveEdit: (id: string, text: string) => void;
   remove: (id: string) => void;
+  approve: (id: string) => void;
 }
 
-const ScriptRow = memo(function ScriptRow({ project, block, isNow, nowTime, notes, draft, editingId, author, showSong, actions }: RowProps) {
+const ScriptRow = memo(function ScriptRow({ powers, project, block, isNow, nowTime, notes, draft, editingId, author, showSong, actions }: RowProps) {
   const n = project.countsPerPhrase;
   const nowBeat = nowTime === null ? -1 : block.beats.reduce((found, beat, i) => (beat.time <= nowTime + 0.03 ? i : found), -1);
   const lineNow = nowTime === null ? undefined : lineAt(block.lines, nowTime);
@@ -86,10 +98,15 @@ const ScriptRow = memo(function ScriptRow({ project, block, isNow, nowTime, note
   const noteLines = new Set(notes.filter((p) => p.note.on === "lyric").map((p) => p.lineKey));
   const draftLine = draft?.on === "lyric" ? block.lines.filter((l) => l.time <= draft.time + 0.05).pop() : undefined;
 
-  const card = (p: PlacedNote) => (
+  const card = (p: PlacedNote) => {
+    const suggestion = Boolean(p.note.suggestedBy);
+    const mine = suggestion && p.note.suggestedBy === powers.email;
+    return (
     <NoteCard
       key={`${p.note.id}:${p.time}`}
       note={p.note}
+      canChange={suggestion ? mine : powers.edit}
+      onApprove={suggestion && powers.edit ? () => actions.approve(p.note.id) : undefined}
       anchor={anchorText(project, block, p.note.on, p.note.sourceId, p.note.songTime, block.lines.find((l) => l.key === p.lineKey))}
       repeat={p.repeat}
       from={p.note.takeId ? project.takes.find((t) => t.id === p.note.takeId)?.name : undefined}
@@ -101,9 +118,10 @@ const ScriptRow = memo(function ScriptRow({ project, block, isNow, nowTime, note
       onSave={(text) => actions.saveEdit(p.note.id, text)}
       onCancel={() => actions.edit(null)}
     />
-  );
+    );
+  };
   const draftCard = (on: Note["on"]) =>
-    draft?.on === on && <DraftCard author={author} on={on} anchor={anchorText(project, block, on, draft.sourceId, draft.songTime, draftLine)} onSave={actions.saveDraft} onCancel={actions.cancelDraft} />;
+    draft?.on === on && <DraftCard suggest={powers.suggest} author={author} on={on} anchor={anchorText(project, block, on, draft.sourceId, draft.songTime, draftLine)} onSave={actions.saveDraft} onCancel={actions.cancelDraft} />;
 
   return (
     <section className={`script-row${isNow ? " is-now" : ""}`} data-block={block.key}>
@@ -125,7 +143,7 @@ const ScriptRow = memo(function ScriptRow({ project, block, isNow, nowTime, note
               className={`count-cell${beat.count === 1 ? " one" : ""}${i === nowBeat ? " is-now" : ""}${noteBeats.has(i) ? " has-note" : ""}`}
               title={`Go to ${beat.count} (double-click to add a note)`}
               onClick={() => actions.seek(beat.time)}
-              onDoubleClick={() => actions.addNote("count", beat.time)}
+              onDoubleClick={() => (powers.edit || powers.suggest) && actions.addNote("count", beat.time)}
             >
               {beat.count}
             </button>
@@ -135,12 +153,14 @@ const ScriptRow = memo(function ScriptRow({ project, block, isNow, nowTime, note
           <ol className="lyric-lines">
             {block.lines.map((line) => (
               <li key={line.key} className={`lyric-line${line === lineNow ? " is-now" : ""}${noteLines.has(line.key) ? " has-note" : ""}${line.carried ? " carried" : ""}${!line.text ? " gap" : ""}`}>
-                <button className="lyric-text" onClick={() => actions.seek(line.time)} onDoubleClick={() => actions.addNote("lyric", line.time)}>
+                <button className="lyric-text" onClick={() => actions.seek(line.time)} onDoubleClick={() => (powers.edit || powers.suggest) && actions.addNote("lyric", line.time)}>
                   {line.text || "♪"}
                 </button>
-                <button className="lyric-add" title="Add a note on this lyric" aria-label="Add a note on this lyric" onClick={() => actions.addNote("lyric", line.time)}>
-                  <Icon name="plus" size={14} />
-                </button>
+                {(powers.edit || powers.suggest) && (
+                  <button className="lyric-add" title={powers.suggest ? "Suggest a note on this lyric" : "Add a note on this lyric"} aria-label="Add a note on this lyric" onClick={() => actions.addNote("lyric", line.time)}>
+                    <Icon name="plus" size={14} />
+                  </button>
+                )}
               </li>
             ))}
           </ol>
@@ -177,8 +197,15 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
     return () => engine.setRate(latest.current, 1);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const role = project.share?.role ?? null;
+  const email = useGoogle((s) => s.session?.user.email.toLowerCase() ?? "");
+  const powers = useMemo<Powers>(() => ({ edit: canEdit(role), suggest: role === "assistant", email }), [role, email]);
+  const powersRef = useRef(powers);
+  powersRef.current = powers;
   const blocks = useMemo(() => buildScript(project), [project.clips, project.sources, project.countsPerPhrase]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { placed, outside } = useMemo(() => placeNotes(project, blocks), [project, blocks]);
+  // Suggested notes show in place too, marked as suggestions.
+  const { placed, outside } = useMemo(() => placeNotes(project.suggestions?.length ? { ...project, notes: [...project.notes, ...project.suggestions] } : project, blocks), [project, blocks]);
+  const waiting = project.suggestions?.length ?? 0;
   const notesByBlock = useMemo(() => {
     const map = new Map<string, PlacedNote[]>();
     for (const p of placed) map.set(p.blockKey, [...(map.get(p.blockKey) ?? []), p]);
@@ -226,6 +253,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
   const seek = useCallback((time: number) => engine.seek(latest.current, time), []);
 
   const addNote = useCallback((on: Note["on"], time: number) => {
+    if (!powersRef.current.edit && !powersRef.current.suggest) return;
     const moment = songMomentAt(latest.current, time + 1e-3);
     if (!moment) return;
     setEditingId(null);
@@ -245,16 +273,26 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
       if (!d) return;
       const now = Date.now();
       const note: Note = { id: uid("n_"), sourceId: d.sourceId, songTime: d.songTime, on: d.on, text, author: useProject.getState().project?.share ? authorFor(true) : authorRef.current.trim() || "Choreographer", createdAt: now, updatedAt: now };
-      commit((p) => ({ ...p, notes: [...p.notes, note] }));
+      // An assistant's note is a suggestion until the choreographer approves it.
+      if (powersRef.current.suggest) commit((p) => ({ ...p, suggestions: [...(p.suggestions ?? []), { ...note, suggestedBy: powersRef.current.email }] }));
+      else commit((p) => ({ ...p, notes: [...p.notes, note] }));
       setDraft(null);
     },
     cancelDraft: () => setDraft(null),
     edit: (id) => { setDraft(null); setEditingId(id); },
     saveEdit: (id, text) => {
-      commit((p) => ({ ...p, notes: p.notes.map((n) => (n.id === id ? { ...n, text, updatedAt: Date.now() } : n)) }));
+      const change = (n: Note) => (n.id === id ? { ...n, text, updatedAt: Date.now() } : n);
+      commit((p) => ({ ...p, notes: p.notes.map(change), suggestions: p.suggestions?.map(change) }));
       setEditingId(null);
     },
-    remove: (id) => commit((p) => ({ ...p, notes: p.notes.filter((n) => n.id !== id) })),
+    remove: (id) => commit((p) => ({ ...p, notes: p.notes.filter((n) => n.id !== id), suggestions: p.suggestions?.filter((n) => n.id !== id) })),
+    // Approving moves a suggestion into the notes, still with its author's name.
+    approve: (id) => commit((p) => {
+      const found = p.suggestions?.find((n) => n.id === id);
+      if (!found) return p;
+      const { suggestedBy: _s, ...note } = found;
+      return { ...p, notes: [...p.notes, { ...note, updatedAt: Date.now() }], suggestions: p.suggestions!.filter((n) => n.id !== id) };
+    }),
   }), [seek, addNote, commit]);
 
   // Keys: space plays, N adds a note on the count at the playhead, L on the lyric being sung.
@@ -307,14 +345,17 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
             <input value={author} placeholder="Shown on your notes" onChange={(e) => { setAuthorState(e.target.value); setAuthor(e.target.value); }} />
           </label>
         )}
-        <button className="btn btn-sm" onClick={() => addNote("count", engine.position())} title="Add a note on the count at the playhead (N)"><Icon name="note" size={15} /> Note on count <kbd>N</kbd></button>
-        <button className="btn btn-sm" onClick={() => { const b = blockAt(blocks, engine.position()); const l = b && lineAt(b.lines, engine.position()); addNote(l ? "lyric" : "count", l ? l.time : engine.position()); }} title="Add a note on the lyric being sung (L)"><Icon name="note" size={15} /> Note on lyric <kbd>L</kbd></button>
-        <div className="seg" role="group" aria-label="Count in">
+        {(powers.edit || powers.suggest) && <>
+          <button className="btn btn-sm" onClick={() => addNote("count", engine.position())} title={`${powers.suggest ? "Suggest" : "Add"} a note on the count at the playhead (N)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on count" : "Note on count"} <kbd>N</kbd></button>
+          <button className="btn btn-sm" onClick={() => { const b = blockAt(blocks, engine.position()); const l = b && lineAt(b.lines, engine.position()); addNote(l ? "lyric" : "count", l ? l.time : engine.position()); }} title={`${powers.suggest ? "Suggest" : "Add"} a note on the lyric being sung (L)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on lyric" : "Note on lyric"} <kbd>L</kbd></button>
+        </>}
+        {waiting > 0 && <span className="suggestion-count" title={powers.edit ? "Approve or turn down each one on its card" : "Waiting for the choreographer to approve"}>{waiting} suggestion{waiting > 1 ? "s" : ""} waiting</span>}
+        {powers.edit && <div className="seg" role="group" aria-label="Count in">
           <span className="seg-label">Count in</span>
           {([8, 6, 4] as CountsPerPhrase[]).map((c) => (
             <button key={c} aria-pressed={project.countsPerPhrase === c} onClick={() => commit((p) => ({ ...p, countsPerPhrase: c }))}>{c}s</button>
           ))}
-        </div>
+        </div>}
         <button className={`toggle${lyricsOpen ? " toggle-on" : ""}`} aria-pressed={lyricsOpen} onClick={() => setLyricsOpen(!lyricsOpen)}>
           <Icon name="lyrics" size={16} /> Lyrics <span className="muted small">{lyricCount}/{songsInCut}</span>
         </button>
@@ -339,6 +380,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
           {blocks.map((block, i) => (
             <ScriptRow
               key={block.key}
+              powers={powers}
               project={project}
               block={block}
               isNow={block === nowBlock}
@@ -362,7 +404,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
                     <li key={note.id}>
                       <span className="muted small">{source?.name} · {formatTime(note.songTime)}</span>
                       <span className="grow">{note.text}</span>
-                      <button className="icon-btn" aria-label="Delete note" onClick={() => actions.remove(note.id)}><Icon name="trash" size={15} /></button>
+                      {(note.suggestedBy ? note.suggestedBy === powers.email || powers.edit : powers.edit) && <button className="icon-btn" aria-label="Delete note" onClick={() => actions.remove(note.id)}><Icon name="trash" size={15} /></button>}
                     </li>
                   );
                 })}

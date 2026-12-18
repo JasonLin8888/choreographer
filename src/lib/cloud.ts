@@ -9,7 +9,7 @@ import { firebaseApp, firebaseConfigured } from "./firebase";
 import { getToken, useGoogle } from "./google/auth";
 import { saveProject } from "./storage";
 import { useProject } from "./store";
-import { stages, type Comment, type Project, type Reply, type Role, type StageId } from "./types";
+import { stages, type Comment, type Note, type Project, type Reply, type Role, type StageId } from "./types";
 import { uid } from "./util";
 
 // Shared dances, kept in Firebase (Firestore) so everyone sees the same dance and comments live. Videos and songs stay
@@ -21,6 +21,8 @@ import { uid } from "./util";
 //   dances/{id}/replies/*   one per reply (apart from the comment, so a tagged dancer can reply without being able to
 //                           change the comment)
 //   dances/{id}/requests/*  people asking for access, by their Firebase user id
+//   dances/{id}/suggestions/* notes suggested by assistant choreographers, until an editor approves (moves it into
+//                           the notes) or turns it down (deletes it); the choreography team only
 //   dances/{id}/history/*   who changed what, in plain words (an entry gathers one person's edits over a couple of
 //                           minutes); only the choreography team can read it, since it can mention hidden notes
 //
@@ -68,7 +70,7 @@ export const ROLE_LABELS: Record<Role, string> = {
 export const ROLE_HINTS: Record<Role, string> = {
   owner: "Shares the dance",
   co: "Can edit everything",
-  assistant: "Can comment; suggestions coming soon",
+  assistant: "Can comment and suggest notes",
   dancer: "Can comment",
   viewer: "Can only look",
 };
@@ -144,7 +146,7 @@ function stable(value: unknown): string {
   return JSON.stringify(value, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
 }
 
-const PERSONAL: (keyof Project)[] = ["stage", "updatedAt", "share", "comments", "notes", "edit"]; // not shared, or kept apart
+const PERSONAL: (keyof Project)[] = ["stage", "updatedAt", "share", "comments", "notes", "edit", "suggestions"]; // not shared, or kept apart
 function main(project: Project) {
   const out: Record<string, unknown> = { ...project };
   for (const key of PERSONAL) delete out[key];
@@ -274,13 +276,18 @@ export async function fetchDance(id: string, local?: Project | null): Promise<Op
     const p = await getDoc(doc(db, "dances", id, "parts", name));
     return p.exists() ? JSON.parse(p.data().json) : null;
   };
-  const [notes, final, comments] = await Promise.all([part("notes"), part("final"), loadComments(id)]);
+  const team = role === "owner" || role === "co" || role === "assistant";
+  const [notes, final, comments, suggestions] = await Promise.all([
+    part("notes"), part("final"), loadComments(id),
+    team ? getDocs(collection(db, "dances", id, "suggestions")).then((q) => q.docs.map((x) => x.data() as Note), () => [] as Note[]) : [] as Note[],
+  ]);
   const base: Project = local ?? ({ stage: "rehearsal" } as Project);
   const project: Project = {
     ...base,
     ...(JSON.parse(d.project) as Project),
     id,
     notes: notes?.notes ?? [],
+    suggestions,
     edit: final?.edit ?? null,
     comments,
     stage: base.stage ?? "rehearsal",
@@ -338,12 +345,13 @@ export function startSync(id: string) {
   let synced = { main: "", notes: "", final: "" };
   let syncedComments = new Map<string, string>(); // comment id → its doc as text
   let syncedReplies = new Set<string>();
+  let syncedSuggestions = new Map<string, string>(); // suggestion id → its doc as text
   let commentDocs: CommentDoc[] = [];
   let replyDocs: ReplyDoc[] = [];
   let dance: DanceDoc | null = null;
   let rev = 0;
   // Nothing goes up until the shared version of it has come down, so an older copy here can't overwrite it.
-  const loaded = { notes: false, final: false, comments: false };
+  const loaded = { notes: false, final: false, comments: false, suggestions: false };
   let timer: number | undefined;
   let stopped = false;
   let entry: HistoryEntry | null = null; // this browser's latest history entry, which new edits join for a while
@@ -407,6 +415,23 @@ export function startSync(id: string) {
       }
       record(changes, before, p.formations);
     }
+    // Suggested notes: an assistant writes their own; an editor approves (the note goes into the notes above) or turns
+    // one down, which deletes it.
+    if ((canEdit(role) || role === "assistant") && loaded.suggestions) {
+      const here = new Map((p.suggestions ?? []).map((x) => [x.id, x]));
+      for (const [sid, x] of here) {
+        if (x.suggestedBy !== me.email) continue;
+        const text = stable(x);
+        if (syncedSuggestions.get(sid) === text) continue;
+        syncedSuggestions.set(sid, text);
+        writes.push(setDoc(doc(db, "dances", id, "suggestions", sid), JSON.parse(text)));
+      }
+      for (const [sid, text] of syncedSuggestions) {
+        if (here.has(sid)) continue;
+        syncedSuggestions.delete(sid);
+        if (canEdit(role) || (JSON.parse(text) as Note).suggestedBy === me.email) writes.push(deleteDoc(doc(db, "dances", id, "suggestions", sid)));
+      }
+    }
     if (canComment(role) && loaded.comments) {
       const people = dance.people;
       const seen = new Set<string>();
@@ -449,6 +474,7 @@ export function startSync(id: string) {
       // Put back what the shared dance says, so this copy doesn't keep a change that wasn't allowed.
       if (dance) applyDance(dance, true);
       applyComments();
+      applySuggestions();
     }
   }
   const schedule = () => {
@@ -483,6 +509,14 @@ export function startSync(id: string) {
     syncedComments = new Map(commentDocs.map((c) => [c.id, stable(c)]));
     syncedReplies = new Set(replyDocs.map((r) => r.id));
     receive((p) => (stable(p.comments) === stable(comments) ? p : { ...p, comments }));
+  }
+
+  let suggestionDocs: Note[] = [];
+  function applySuggestions() {
+    if (!loaded.suggestions) return;
+    syncedSuggestions = new Map(suggestionDocs.map((x) => [x.id, stable(x)]));
+    const list = [...suggestionDocs].sort((a, b) => a.createdAt - b.createdAt);
+    receive((p) => (stable(p.suggestions ?? []) === stable(list) ? p : { ...p, suggestions: list }));
   }
 
   void (async () => {
@@ -542,6 +576,22 @@ export function startSync(id: string) {
       unsubs.push(onSnapshot(query(collection(db, "dances", id, "history"), orderBy("at", "desc"), limit(300)), (snap) => {
         useSync.setState({ history: snap.docs.map((x) => ({ id: x.id, ...(x.data() as Omit<HistoryEntry, "id">) })) });
       }, (e) => console.warn("Groovy: couldn't read the history", e)));
+    }
+    if (seeAll && role !== null) {
+      unsubs.push(onSnapshot(collection(db, "dances", id, "suggestions"), (snap) => {
+        if (snap.metadata.hasPendingWrites) return;
+        const first = !loaded.suggestions;
+        suggestionDocs = snap.docs.map((x) => x.data() as Note);
+        loaded.suggestions = true;
+        if (first) {
+          // Suggestions made here while offline go up.
+          const since = p?.share?.syncedAt ?? Infinity;
+          const offline = (p?.suggestions ?? []).filter((x) => x.suggestedBy === me!.email && x.createdAt > since && !suggestionDocs.some((y) => y.id === x.id));
+          syncedSuggestions = new Map(suggestionDocs.map((x) => [x.id, stable(x)]));
+          receive((x) => ({ ...x, suggestions: [...suggestionDocs, ...offline].sort((a, b) => a.createdAt - b.createdAt) }));
+          if (offline.length) schedule();
+        } else applySuggestions();
+      }, (e) => console.warn("Groovy: couldn't read the suggestions", e)));
     }
     const got = { comments: false, replies: false };
     const commentsIn = () => {
@@ -608,7 +658,11 @@ function guardFor(role: Role, email: string) {
     });
     // Their own comments they deleted stay deleted; anyone else's come back.
     const restored = before.comments.filter((c) => c.authorEmail !== email && !after.comments.some((x) => x.id === c.id));
-    const next = { ...before, stage: after.stage, comments: [...comments, ...restored].sort((a, b) => a.createdAt - b.createdAt) };
+    // Assistants suggest notes: their own suggestions may change; everyone else's stay as they were.
+    const suggestions = role === "assistant"
+      ? [...(before.suggestions ?? []).filter((x) => x.suggestedBy !== email), ...(after.suggestions ?? []).filter((x) => x.suggestedBy === email)].sort((a, b) => a.createdAt - b.createdAt)
+      : before.suggestions;
+    const next = { ...before, stage: after.stage, comments: [...comments, ...restored].sort((a, b) => a.createdAt - b.createdAt), suggestions };
     return stable(next) === stable(before) ? before : next;
   };
 }

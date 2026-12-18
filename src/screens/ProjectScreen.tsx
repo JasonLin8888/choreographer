@@ -181,6 +181,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
           {allowed.map((s) => (
             <button key={s.id} className="stage-tab" aria-current={s.id === current ? "step" : undefined} onClick={() => setStage(s.id)}>
               <span className="stage-num">{stages.indexOf(s) + 1}</span>{s.label}
+              {s.id === "notes" && editor && !!project.suggestions?.length && <span className="tab-badge" title="Suggested notes waiting for you">{project.suggestions.length}</span>}
             </button>
           ))}
         </nav>
@@ -202,7 +203,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
       {project.share && !editor && (
         <div className="share-banner">
           <Icon name="eye" size={15} />
-          <span>Shared by {project.share.owner}. You're {role === "assistant" ? "an assistant choreographer: you can comment (suggesting changes is coming soon)" : role === "dancer" ? "a dancer: you can comment and reply" : "a viewer: you can look, not change anything"}.</span>
+          <span>Shared by {project.share.owner}. You're {role === "assistant" ? "an assistant choreographer: you can comment, and suggest notes for the choreographer to approve" : role === "dancer" ? "a dancer: you can comment and reply" : "a viewer: you can look, not change anything"}.</span>
         </div>
       )}
       {project.share && sync.error && <div className="share-banner is-error"><span>{sync.error}</span></div>}

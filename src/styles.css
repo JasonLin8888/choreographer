@@ -748,3 +748,11 @@ video { dynamic-range-limit: standard; filter: contrast(1.001); }
 .formation-thumb-floor { fill: var(--panel-2); stroke: var(--line-2); stroke-width: 0.12; }
 .formation-versions .version.current .formation-thumb-floor { stroke: var(--accent); stroke-width: 0.2; }
 .history-entry .history-restore { margin-left: 6px; }
+
+/* Suggested notes (assistant choreographers), waiting for approval */
+.note-card.is-suggestion { border-style: dashed; border-color: var(--accent, #f2b84b); }
+.suggestion-tag { margin: 0 6px 0 0; color: var(--accent, #f2b84b); }
+.suggestion-actions { display: flex; gap: 6px; margin-top: 8px; }
+.suggestion-wait { margin: 6px 0 0; }
+.suggestion-count { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--accent, #f2b84b) 18%, transparent); color: var(--accent, #f2b84b); }
+.tab-badge { margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
