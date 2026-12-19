@@ -528,7 +528,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
               )}
               {exporting.kind === "done" && signedIn && (
                 driveSave?.kind === "saving" ? <p className="muted small">Saving to Drive… {Math.round(driveSave.fraction * 100)}%</p>
-                  : driveSave?.kind === "saved" ? <p className="small">Saved “{driveSave.name}” to {saveFolderName()}.</p>
+                  : driveSave?.kind === "saved" ? <p className="small">Saved “{driveSave.name}” to {saveFolderName("final")}.</p>
                   : <button className="btn btn-sm" onClick={() => void exportToDrive(exporting.blob, exporting.name)}><Icon name="drive" size={15} /> Save to Drive</button>
               )}
               {exporting.kind === "done" && driveSave?.kind === "error" && (

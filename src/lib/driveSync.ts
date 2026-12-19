@@ -23,8 +23,9 @@ export function unlinkFolder() {
   commit((p) => ({ ...p, drive: null }));
 }
 
-// Final exports ("final") and final recordings uploaded in the final edit ("recording") aren't rehearsal videos.
-export const isVideoFromRehearsal = (f: DriveFile) => f.appKind !== "final" && f.appKind !== "recording";
+// Final exports ("final"), final recordings uploaded in the final edit ("recording") and takes from Record ("take")
+// aren't rehearsal videos.
+export const isVideoFromRehearsal = (f: DriveFile) => f.appKind !== "final" && f.appKind !== "recording" && f.appKind !== "take";
 
 // The linked folder's videos (and its subfolders') that aren't in the dance yet, newest first, to pick from. Videos
 // taken out of the app ("Remove") aren't offered, nor final exports; Rehearsal also leaves out final recordings.
@@ -64,10 +65,28 @@ async function ownFolder(): Promise<string> {
 }
 
 // Where the app's own files for this dance are saved, for messages ("Saved to …").
-export const saveFolderName = () => {
+export const saveFolderName = (kind?: SaveKind) => {
   const p = project();
-  return p.drive ? p.drive.saveFolderName ?? p.drive.folderName : p.ownFolder?.name ?? `${APP_FOLDER}/${p.name}`;
+  const base = p.drive ? p.drive.saveFolderName ?? p.drive.folderName : p.ownFolder?.name ?? `${APP_FOLDER}/${p.name}`;
+  return kind ? `${base}/${SUBFOLDER[kind]}` : base;
 };
+
+// What the app saves, and the subfolder of the Groovy folder each goes in: one per page.
+export type SaveKind = "song" | "cut" | "take" | "rehearsal" | "recording" | "final";
+const SUBFOLDER: Record<SaveKind, string> = { song: "Music", cut: "Music cut", take: "Record", rehearsal: "Rehearsal", recording: "Final edit", final: "Final edit" };
+
+// Subfolders found or made this visit, so two uploads at once don't make the same folder twice.
+const subfolders = new Map<string, Promise<string>>();
+function subfolder(base: string, name: string): Promise<string> {
+  const key = `${base}/${name}`;
+  let folder = subfolders.get(key);
+  if (!folder) {
+    folder = (async () => ((await findFolder(name, base)) ?? (await makeFolder(name, base))).id)();
+    folder.catch(() => subfolders.delete(key));
+    subfolders.set(key, folder);
+  }
+  return folder;
+}
 
 async function saveFolder(): Promise<string> {
   const link = project().drive;
@@ -88,15 +107,26 @@ async function saveFolder(): Promise<string> {
 
 const forgetSaveFolder = () => commit((p) => ({ ...p, drive: p.drive && { ...p.drive, saveFolderId: undefined, saveFolderName: undefined, saveInside: undefined } }));
 
-export async function saveToDrive(blob: Blob, name: string, kind: "song" | "rehearsal" | "recording" | "final", onProgress?: (f: number) => void): Promise<DriveFile> {
+export async function saveToDrive(blob: Blob, name: string, kind: SaveKind, onProgress?: (f: number) => void): Promise<DriveFile> {
+  const into = async (base: string) => upload(blob, name, await subfolder(base, SUBFOLDER[kind]), kind, onProgress);
   const target = await saveFolder();
   try {
-    return await upload(blob, name, target, kind, onProgress);
-  } catch (e) {
+    return await into(target);
+  } catch (first) {
+    subfolders.clear();
+    let e = first;
+    // Only the page's subfolder was deleted: make it again.
+    if (e instanceof DriveError && e.status === 404) {
+      try {
+        return await into(target);
+      } catch (again) {
+        e = again;
+      }
+    }
     // The dance's own folder was deleted: make it again.
     if (!project().drive && e instanceof DriveError && e.status === 404) {
       commit((p) => ({ ...p, ownFolder: undefined }));
-      return upload(blob, name, await ownFolder(), kind, onProgress);
+      return into(await ownFolder());
     }
     // The save folder was deleted (404), or it's a Groovy folder someone else made that this account can't add to
     // (403): pick the save folder again.
@@ -105,9 +135,9 @@ export async function saveToDrive(blob: Blob, name: string, kind: "song" | "rehe
     if (e.status === 403) {
       const own = await makeFolder(`Groovy – ${project().name}`);
       commit((p) => ({ ...p, drive: p.drive && { ...p.drive, saveFolderId: own.id, saveFolderName: own.name, saveInside: false } }));
-      return upload(blob, name, own.id, kind, onProgress);
+      return into(own.id);
     }
-    return upload(blob, name, await saveFolder(), kind, onProgress);
+    return into(await saveFolder());
   }
 }
 
@@ -142,6 +172,6 @@ export async function addUploadedVideo(file: File, kind: "rehearsal" | "final"):
 
 // Save an uploaded video to the dance's Drive folder, so everyone it's shared with can watch it.
 export async function saveVideoToDrive(take: Take, blob: Blob, onProgress?: (f: number) => void): Promise<void> {
-  const file = await saveToDrive(blob, `${take.name}.${extensionFor(take.mime)}`, take.kind === "final" ? "recording" : "rehearsal", onProgress);
+  const file = await saveToDrive(blob, `${take.name}.${extensionFor(take.mime)}`, take.kind === "final" ? "recording" : take.kind === "rehearsal" ? "rehearsal" : "take", onProgress);
   commit((p) => ({ ...p, takes: p.takes.map((t) => (t.id === take.id ? { ...t, driveId: file.id } : t)) }));
 }

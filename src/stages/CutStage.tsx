@@ -7,7 +7,9 @@ import { makeClip } from "../lib/project";
 import { useProject } from "../lib/store";
 import type { Clip, CountsPerPhrase, Project } from "../lib/types";
 import { clamp, formatTime, uid } from "../lib/util";
-import { Inspector } from "./cut/Inspector";
+import { Inspector, type CutDriveSave } from "./cut/Inspector";
+import { saveFolderName, saveToDrive } from "../lib/driveSync";
+import { useGoogle } from "../lib/google/auth";
 import { PAD, TRACK_H, Timeline, type Ghost, type HandleKind } from "./cut/Timeline";
 
 // Stage 2: the music cut. Songs sit in a bin at the top; drag them onto tracks, trim them on the counts, line them up
@@ -42,6 +44,8 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
   };
   const [ready, setReady] = useState(0); // bumps when songs finish decoding, to draw their waveforms
   const [exporting, setExporting] = useState(false);
+  const signedIn = useGoogle((s) => Boolean(s.session) && !s.expired);
+  const [driveSave, setDriveSave] = useState<CutDriveSave>(null);
   const lanesRef = useRef<HTMLDivElement>(null);
   const { position } = usePlayhead();
   const duration = timelineDuration(project);
@@ -273,6 +277,22 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
     }
   }
 
+  // The finished cut, saved as a WAV in the dance's Drive folder ("Music cut"), so the troupe can download it.
+  async function saveCutToDrive() {
+    setExporting(true);
+    setDriveSave({ kind: "saving", fraction: 0 });
+    try {
+      const wav = encodeWav(await engine.render(latest.current));
+      const name = `${latest.current.name} - music cut.wav`;
+      await saveToDrive(wav, name, "cut", (fraction) => setDriveSave({ kind: "saving", fraction }));
+      setDriveSave({ kind: "saved", name, folder: saveFolderName("cut") });
+    } catch (e) {
+      setDriveSave({ kind: "error", message: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const binGhostSource = drag?.kind === "bin" ? project.sources.find((s) => s.id === drag.sourceId) : null;
   const timelineGhost = drag && (drag.kind === "bin" || drag.kind === "move") ? drag.ghost : null;
   const usedCounts = useMemo(() => {
@@ -335,7 +355,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
           />
           {project.clips.length === 0 && <p className="timeline-empty">Drag a song from above onto a track</p>}
         </div>
-        <Inspector project={project} selected={selected} position={position} onSplit={split} onDelete={remove} onExport={() => void exportCut()} exporting={exporting} />
+        <Inspector project={project} selected={selected} position={position} onSplit={split} onDelete={remove} onExport={() => void exportCut()} exporting={exporting} onSaveToDrive={signedIn ? () => void saveCutToDrive() : undefined} driveSave={driveSave} />
       </div>
 
       <footer className="cut-footer">

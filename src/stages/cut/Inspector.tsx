@@ -145,7 +145,9 @@ function SongPanel({ project, clip, source, position }: { project: Project; clip
 }
 
 // The master EQ, volume, and export.
-function MasterPanel({ project, onExport, exporting }: { project: Project; onExport: () => void; exporting: boolean }) {
+export type CutDriveSave = { kind: "saving"; fraction: number } | { kind: "saved"; name: string; folder: string } | { kind: "error"; message: string } | null;
+
+function MasterPanel({ project, onExport, exporting, onSaveToDrive, driveSave }: { project: Project; onExport: () => void; exporting: boolean; onSaveToDrive?: () => void; driveSave: CutDriveSave }) {
   const { update, commit, checkpoint } = useProject.getState();
   return (
     <section className="panel">
@@ -190,11 +192,18 @@ function MasterPanel({ project, onExport, exporting }: { project: Project; onExp
         }} />
       </label>
       <button className="btn btn-primary full" onClick={onExport} disabled={!project.clips.length || exporting}><Icon name="download" size={16} /> {exporting ? "Exporting…" : "Export the cut (WAV)"}</button>
+      {onSaveToDrive && (
+        driveSave?.kind === "saving"
+          ? <p className="muted small">Saving the cut to Drive… {Math.round(driveSave.fraction * 100)}%</p>
+          : <button className="btn full" onClick={onSaveToDrive} disabled={!project.clips.length || exporting} title="Saves the finished cut as a WAV in the dance's Drive folder, in “Music cut”"><Icon name="drive" size={16} /> Save the cut to Drive</button>
+      )}
+      {driveSave?.kind === "saved" && <p className="muted small">Saved “{driveSave.name}” to {driveSave.folder}.</p>}
+      {driveSave?.kind === "error" && <p className="small export-error">Couldn't save to Drive: {driveSave.message}</p>}
     </section>
   );
 }
 
-export function Inspector(props: { project: Project; selected: Clip | null; position: number; onSplit: () => void; onDelete: () => void; onExport: () => void; exporting: boolean }) {
+export function Inspector(props: { project: Project; selected: Clip | null; position: number; onSplit: () => void; onDelete: () => void; onExport: () => void; exporting: boolean; onSaveToDrive?: () => void; driveSave: CutDriveSave }) {
   const { project, selected, position } = props;
   const source = selected ? project.sources.find((s) => s.id === selected.sourceId) ?? null : null;
   return (
@@ -210,7 +219,7 @@ export function Inspector(props: { project: Project; selected: Clip | null; posi
           <p className="hint muted">{project.clips.length ? "Click a clip to edit it." : "Drag a song from the top onto a track to start the cut."}</p>
         </section>
       )}
-      <MasterPanel project={project} onExport={props.onExport} exporting={props.exporting} />
+      <MasterPanel project={project} onExport={props.onExport} exporting={props.exporting} onSaveToDrive={props.onSaveToDrive} driveSave={props.driveSave} />
     </aside>
   );
 }

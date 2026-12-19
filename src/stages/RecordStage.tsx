@@ -5,6 +5,8 @@ import { engine } from "../lib/audio/engine";
 import { authorFor } from "../lib/author";
 import { timelineDuration } from "../lib/counts";
 import { buildScript, lineAt, momentLabel, songMomentAt } from "../lib/script";
+import { saveFolderName, saveVideoToDrive } from "../lib/driveSync";
+import { useGoogle } from "../lib/google/auth";
 import { getMedia } from "../lib/media";
 import { deleteFile, saveFile } from "../lib/storage";
 import { useProject } from "../lib/store";
@@ -82,6 +84,21 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
   const takes = useMemo(() => project.takes.filter((t) => t.kind !== "rehearsal"), [project.takes]);
   const take = takes.find((t) => t.id === takeId) ?? null;
   const { stream: camera, error: cameraError } = useCamera(mode === "camera");
+
+  // Takes are saved to the dance's Drive folder (in "Groovy/…/Record") when you're signed in to Google.
+  const signedIn = useGoogle((s) => Boolean(s.session) && !s.expired);
+  const googleReady = () => Boolean(useGoogle.getState().session) && !useGoogle.getState().expired; // read now, not when the recording began
+  const [uploads, setUploads] = useState<Record<string, number>>({}); // take id → fraction uploaded to Drive
+  async function sendToDrive(target: Take, blob: Blob) {
+    setUploads((u) => ({ ...u, [target.id]: 0 }));
+    try {
+      await saveVideoToDrive(target, blob, (f) => setUploads((u) => ({ ...u, [target.id]: f })));
+    } catch (e) {
+      setNotice(`Couldn't save ${target.name} to Drive (it's kept on this computer): ${e instanceof Error ? e.message : e}`);
+    } finally {
+      setUploads(({ [target.id]: _, ...rest }) => rest);
+    }
+  }
 
   useEffect(() => {
     project.sources.forEach((s) => void engine.load(s));
@@ -173,6 +190,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
     setTakeId(id);
     setMode("watch");
     setRec({ kind: "idle" });
+    if (googleReady()) void sendToDrive(newTake, blob);
   }
 
   // The music ending stops the recording.
@@ -196,6 +214,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
       setTakeId(id);
       setMode("watch");
       void lineUp(newTake, file);
+      if (googleReady()) void sendToDrive(newTake, file);
     }
   }
 
@@ -428,12 +447,17 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                   <p className="muted small">
                     {relativeDate(t.createdAt)} · {t.origin === "recorded" ? "recorded here" : "uploaded"}
                     {noteCount ? ` · ${noteCount} note${noteCount > 1 ? "s" : ""}` : ""}
+                    {t.driveId && <span title={`Saved to ${saveFolderName("take")}`}> · <Icon name="drive" size={12} /> in Drive</span>}
                   </p>
+                  {uploads[t.id] !== undefined && (
+                    <div className="rh-progress"><span className="muted small">Saving to Drive… {Math.round(uploads[t.id] * 100)}%</span><div className="rh-progress-bar"><div style={{ width: `${uploads[t.id] * 100}%` }} /></div></div>
+                  )}
                   {t.id === takeId && mode === "watch" && (
                     <div className="take-details" onClick={(e) => e.stopPropagation()}>
                       <LineUpControls take={t} blocks={blocks} syncing={syncing === t.id} onLineUp={() => void lineUp(t)} />
                       <div className="row">
                         <a className="btn btn-sm" href={url ?? undefined} download={`${project.name} - ${t.name}.${extensionFor(t.mime)}`} aria-disabled={!url}><Icon name="download" size={15} /> Download</a>
+                        {!t.driveId && signedIn && uploads[t.id] === undefined && <button className="btn btn-sm btn-ghost" onClick={() => void getMedia(t).then((b) => b && sendToDrive(t, b))}><Icon name="drive" size={14} /> Save to Drive</button>}
                         <button className="btn btn-sm btn-ghost btn-danger" onClick={() => {
                           void deleteFile(t.fileKey);
                           commit((p) => ({ ...p, takes: p.takes.filter((x) => x.id !== t.id), notes: p.notes.map((n) => (n.takeId === t.id ? { ...n, takeId: undefined } : n)) }));
