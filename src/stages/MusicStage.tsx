@@ -4,6 +4,7 @@ import { importSongs, removeSource, totalSourceSeconds } from "../lib/project";
 import { useProject } from "../lib/store";
 import { MAX_TOTAL_SECONDS } from "../lib/types";
 import { formatTime } from "../lib/util";
+import { songFromYouTube } from "../lib/youtube";
 
 // Stage 1: bring in the songs for the cut.
 export default function MusicStage({ onNext }: { onNext: () => void }) {
@@ -23,6 +24,24 @@ export default function MusicStage({ onNext }: { onNext: () => void }) {
     setWorking("");
     setErrors(result.errors);
     if (result.sources.length) commit((p) => ({ ...p, sources: [...p.sources, ...result.sources] }));
+  }
+
+  // A song from a YouTube link: downloaded through Groovy's server, then added like an upload.
+  const [link, setLink] = useState("");
+  const [fetching, setFetching] = useState<{ title: string; fraction: number } | null>(null);
+  async function addFromLink() {
+    if (!link.trim() || fetching) return;
+    setErrors([]);
+    setFetching({ title: "", fraction: 0 });
+    try {
+      const file = await songFromYouTube(link.trim(), (fraction, title) => setFetching({ title: title ?? "", fraction }));
+      setFetching(null);
+      setLink("");
+      await add([file]);
+    } catch (e) {
+      setFetching(null);
+      setErrors([e instanceof Error ? e.message : String(e)]);
+    }
   }
 
   async function remove(sourceId: string) {
@@ -53,12 +72,14 @@ export default function MusicStage({ onNext }: { onNext: () => void }) {
         {working && <p className="working">Reading {working}…</p>}
       </div>
 
-      <div className="link-import">
+      <form className="link-import" onSubmit={(e) => { e.preventDefault(); void addFromLink(); }}>
         <span className="link-icon"><Icon name="link" /></span>
-        <input disabled placeholder="Paste a YouTube link" aria-label="YouTube link" />
-        <span className="badge">Desktop app</span>
-        <p className="muted small">Downloading from a link needs the desktop version of the app.</p>
-      </div>
+        <input value={link} onChange={(e) => setLink(e.target.value)} disabled={Boolean(fetching)} placeholder="Or paste a YouTube link" aria-label="YouTube link" />
+        <button className="btn btn-sm" disabled={!link.trim() || Boolean(fetching) || Boolean(working)}>Add song</button>
+        {fetching
+          ? <p className="muted small">{fetching.title ? `Downloading “${fetching.title}”… ${Math.round(fetching.fraction * 100)}%` : "Finding the song…"}</p>
+          : <p className="muted small">The sound is downloaded from YouTube, like an upload. Use it for your own rehearsals.</p>}
+      </form>
 
       {errors.length > 0 && <ul className="errors">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
 

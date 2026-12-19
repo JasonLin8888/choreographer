@@ -14,7 +14,7 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
 ## What works so far
 
 1. **Home:** sign in with Google, then start a new dance (it needs a name) or reopen one at the stage you left it. Dances belong to the Google account that made them, and every dance is kept online (in Firebase, private until you share it), so it opens on any computer you sign in on; each browser also keeps a copy, so it works offline. A browser lists and opens only the signed-in account's dances (dances made before accounts go to the first account that signs in, and go online then). The app's files go into a "Groovy" folder inside the linked troupe folder, or "Groovy/<dance name>" in your own Drive, with a subfolder for each page: "Music" (songs), "Music cut" (the finished cut, saved with "Save the cut to Drive"), "Record" (takes, saved as they're recorded or uploaded), "Rehearsal" and "Final edit". Light or dark mode with the switch at the top right, remembered in the browser.
-2. **Music:** upload songs (drag and drop or the Upload button), up to 99:59 in all. Each song's tempo and first beat are detected.
+2. **Music:** upload songs (drag and drop or the Upload button), or paste a YouTube link (downloaded through `api/auth/youtube.js` for signed-in people), up to 99:59 in all. Each song's tempo and first beat are detected.
 3. **Music cut:**
    - Click a song at the top to add it to the end of the cut, or drag it onto a track. A grey shadow shows where they'll land, and they stick back to back.
    - Every clip shows its song's counts: a long gold line on each count 1, short lines on the other counts. The ruler shows the counts of the whole cut.
@@ -121,7 +121,7 @@ Share links use the address the page was opened from, so links copied from the h
 | `src/lib/finalEdit.ts` | The final edit's kept parts, edited time ↔ video time, and its soundtrack |
 | `src/lib/looks.ts` | Color looks, as an SVG color matrix (preview) and ffmpeg filters (export) |
 | `src/lib/exportVideo.ts` | MP4 export with ffmpeg.wasm |
-| `api/auth/` | The sign-in server (Vercel functions, plain JavaScript; `pnpm dev` runs them too, see `vite.config.ts`): Google's consent page, the encrypted cookie with Google's refresh token, fresh access tokens, sign-out |
+| `api/auth/` | The sign-in server (Vercel functions, plain JavaScript; `pnpm dev` runs them too, see `vite.config.ts`): Google's consent page, the encrypted cookie with Google's refresh token, fresh access tokens, sign-out; also `youtube.js`, which downloads a song from a YouTube link (`api/_lib/youtube.js`, with youtubei.js) in pieces under Vercel's 4.5 MB response limit, for signed-in people only |
 | `src/lib/google/auth.ts` | Google sign-in on the page: who's signed in, and a fresh token for each Drive request |
 | `src/lib/firebase.ts` | The Firebase project (for the shared dance and live comments, part 2) |
 | `src/lib/cloud.ts` | Shared dances in Firestore: sharing, roles, access requests, and live sync both ways |
