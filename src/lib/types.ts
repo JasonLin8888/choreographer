@@ -103,6 +103,7 @@ export interface Project {
   comments: Comment[];
   edit: FinalEdit | null;
   drive: DriveLink | null;
+  ownerEmail?: string; // the Google account that made the dance (dances are kept per account)
   share?: ShareInfo | null; // set when the dance is shared (kept in Firebase; this browser keeps a copy)
 }
 

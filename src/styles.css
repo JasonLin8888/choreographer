@@ -772,3 +772,59 @@ video { dynamic-range-limit: standard; filter: contrast(1.001); }
 .dancers-panel { overflow-x: hidden; }
 .groups .panel-head h3 { white-space: nowrap; }
 .swatch:disabled { opacity: 1; cursor: default; }
+
+/* ---------- light mode (the toggle at the top right; html[data-theme]) ---------- */
+[data-theme="light"] {
+  --bg: #f6f5f1;
+  --panel: #ffffff;
+  --panel-2: #f0eee9;
+  --line: #e3e0d9;
+  --line-2: #cfcbc2;
+  --ink: #1d1b22;
+  --muted: #6b6875;
+  --accent: #c98914; /* a deeper gold, so it reads on white */
+  --accent-ink: #1b1406;
+  --accent-soft: rgb(201 137 20 / .14);
+  --ok: #1f9d63;
+  --danger: #d23f3f;
+  color-scheme: light;
+}
+[data-theme="light"] .btn:hover:not(:disabled) { border-color: #bdb8ad; background: #ebe8e1; }
+[data-theme="light"] .btn-primary:hover:not(:disabled), [data-theme="light"] .play-btn:hover:not(:disabled) { border-color: #e0a12e; background: #e0a12e; }
+[data-theme="light"] .btn-accent, [data-theme="light"] .toggle-on, [data-theme="light"] .share-btn.is-shared { border-color: rgb(201 137 20 / .5); }
+[data-theme="light"] .errors, [data-theme="light"] .error-text { color: #b42318; }
+[data-theme="light"] .record-btn { color: #b42318; }
+[data-theme="light"] .ruler-counts .count { stroke: #a8a4b3; }
+[data-theme="light"] .count-label, [data-theme="light"] .strip-beat text { fill: #77748a; }
+[data-theme="light"] .lane:nth-child(even) { background: rgb(0 0 0 / .025); }
+[data-theme="light"] .ghost { border-color: #8d8a9c; background: rgb(120 120 140 / .15); color: #4a4858; }
+[data-theme="light"] .script-row.is-now .block { background: #fffaf0; }
+[data-theme="light"] .lyric-text { color: #55525f; }
+[data-theme="light"] .lyric-line.is-now .lyric-text { color: #111; }
+[data-theme="light"] .script-row.is-now .lyric-line:not(.is-now) .lyric-text, [data-theme="light"] .prompter-next { color: #8c8a99; }
+[data-theme="light"] .note-draft, [data-theme="light"] .back-to-music { box-shadow: 0 6px 24px rgb(0 0 0 / .12); }
+[data-theme="light"] .strip-before { fill: rgb(0 0 0 / .03); }
+[data-theme="light"] .strip-beat line { stroke: #bdb8ad; }
+[data-theme="light"] .strip-playhead, [data-theme="light"] .fbar-playhead { stroke: #1d1b22; }
+[data-theme="light"] .fbar-tick { stroke: #cfcbc2; }
+[data-theme="light"] .stage-floor { fill: #ecebe6; }
+[data-theme="light"] .wing { fill: #e2e0da; }
+[data-theme="light"] .grid { stroke: #d2cfc7; }
+[data-theme="light"] .grid.minor { stroke: #e0ddd6; }
+[data-theme="light"] .grid.center { stroke: #a9a5b4; }
+[data-theme="light"] .mark { fill: #77748a; }
+[data-theme="light"] .upstage { fill: #8d8a9c; }
+[data-theme="light"] .dancer-name { fill: #55525f; }
+[data-theme="light"] .dancer circle { stroke: rgb(0 0 0 / .3); }
+[data-theme="light"] .dancer.selected circle, [data-theme="light"] .dancer.focused circle, [data-theme="light"] .dancer.flagged.selected circle { stroke: #1d1b22; }
+[data-theme="light"] .swatch-sm.on, [data-theme="light"] .swatch-sm:hover { border-color: #1d1b22; }
+[data-theme="light"] .stage-hint { background: rgb(255 255 255 / .92); box-shadow: 0 2px 10px rgb(0 0 0 / .08); }
+[data-theme="light"] .comment-card.is-now { background: #f0eee9; }
+[data-theme="light"] .lyrics-panel { box-shadow: -10px 0 30px rgb(0 0 0 / .1); }
+[data-theme="light"] .modal-backdrop { background: rgb(20 18 25 / .35); }
+
+/* the account and theme switch at the top right */
+.home-account { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.account-photo { width: 26px; height: 26px; border-radius: 50%; }
+.home-signin-why { max-width: 460px; margin: 14px 0 0 !important; font-size: 13px !important; }
+[data-theme="light"] .clip { color: #fff; }

@@ -13,7 +13,7 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
 
 ## What works so far
 
-1. **Home:** start a new dance or reopen one at the stage you left it.
+1. **Home:** sign in with Google, then start a new dance (it needs a name) or reopen one at the stage you left it. Dances belong to the Google account that made them: a browser lists and opens only the signed-in account's dances (dances made before accounts go to the first account that signs in). Light or dark mode with the switch at the top right, remembered in the browser.
 2. **Music:** upload songs (drag and drop or the Upload button), up to 99:59 in all. Each song's tempo and first beat are detected.
 3. **Music cut:**
    - Drag songs from the top onto tracks. A grey shadow shows where they'll land, and they stick back to back.

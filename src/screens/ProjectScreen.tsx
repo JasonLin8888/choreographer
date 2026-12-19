@@ -6,6 +6,8 @@ import { HistoryButton } from "../components/HistoryPanel";
 import { startLocalHistory, stopLocalHistory } from "../lib/localHistory";
 import { ShareButton } from "../components/SharePanel";
 import { useMyDancer } from "../lib/me";
+import { accountsOn, myEmail as currentEmail, signInChecked } from "../lib/account";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { canEdit, fetchDance, NeedsSignIn, requestAccess, startSync, stopSync, useSync } from "../lib/cloud";
 import { firebaseConfigured } from "../lib/firebase";
 import { signIn, useGoogle } from "../lib/google/auth";
@@ -32,8 +34,9 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
   const canUndo = useProject((s) => s.past.length > 0);
   const canRedo = useProject((s) => s.future.length > 0);
   // Why the dance can't be shown: not in this browser and not shared with this account, or not signed in to check.
-  const [blocked, setBlocked] = useState<null | "missing" | "signin" | "denied" | "requested" | { error: string }>(null);
+  const [blocked, setBlocked] = useState<null | "missing" | "signin" | "denied" | "requested" | { owner: string } | { error: string }>(null);
   const signedIn = useGoogle((s) => Boolean(s.session && !s.session.fake));
+  const email = useGoogle((s) => s.session?.user.email.toLowerCase() ?? null);
   const sync = useSync();
   const [attempt, setAttempt] = useState(0);
   // Signing in on the "sign in to open" screen tries again.
@@ -53,6 +56,14 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
     };
     (async () => {
       const local = await loadProject(id);
+      // A dance kept in this browser belongs to the account that made it.
+      if (local && local.ownerEmail && accountsOn() && (!local.share || local.share.role === "owner")) {
+        await signInChecked();
+        if (cancelled) return;
+        const me = currentEmail();
+        if (!me) return setBlocked("signin");
+        if (me !== local.ownerEmail) return setBlocked({ owner: local.ownerEmail });
+      }
       if (local) return show(local);
       // Not in this browser: maybe it's a dance someone shared (the link is the same address).
       if (!firebaseConfigured) return !cancelled && setBlocked("missing");
@@ -74,7 +85,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
       stopLocalHistory();
       close();
     };
-  }, [id, open, close, attempt]);
+  }, [id, open, close, attempt, email]);
 
   // A shared dance's songs have to be in Drive for anyone else to hear them: a choreographer's songs are saved to the
   // dance's Drive folder on their own, and everyone's browser loads songs again when one arrives in Drive.
@@ -145,7 +156,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
           <p>This dance isn't saved in this browser, and it isn't a shared dance.</p>
         ) : blocked === "signin" ? (
           <>
-            <p>If someone shared this dance with you, sign in with the Google account they invited.</p>
+            <p>Sign in to open this dance: with the account that made it, or the one it was shared with.</p>
             <button className="btn btn-primary" onClick={() => signIn()}>Sign in with Google</button>
           </>
         ) : blocked === "denied" ? (
@@ -156,6 +167,11 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
               <button className="btn btn-primary" onClick={() => void ask()}>Request access</button>
               <button className="btn" onClick={() => signIn()}>Switch account</button>
             </div>
+          </>
+        ) : typeof blocked === "object" && "owner" in blocked ? (
+          <>
+            <p><strong>This dance belongs to another account.</strong> It was made by {blocked.owner}; you're signed in as {email}.</p>
+            <button className="btn btn-primary" onClick={() => signIn()}>Switch account</button>
           </>
         ) : blocked === "requested" ? (
           <p><strong>Request sent.</strong> You'll be able to open the dance once the choreographer lets you in; reload this page then.</p>
@@ -181,7 +197,8 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
           readOnly={!editor}
           value={project.name}
           onChange={(e) => update((p) => ({ ...p, name: e.target.value }))}
-          onBlur={(e) => !e.target.value.trim() && update((p) => ({ ...p, name: "Untitled dance" }))}
+          onFocus={(e) => { e.target.dataset.was = project.name; }}
+          onBlur={(e) => !e.target.value.trim() && update((p) => ({ ...p, name: e.target.dataset.was?.trim() || "Untitled dance" }))}
         />
         <nav className="stage-tabs" aria-label="Stages">
           {allowed.map((s) => (
@@ -204,6 +221,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
               : sync.status === "error" ? "Not synced"
               : "Synced"}
           </span>
+          <ThemeToggle />
         </div>
       </header>
       {project.share && !editor && (

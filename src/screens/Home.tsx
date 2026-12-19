@@ -8,7 +8,9 @@ import { formatTime, relativeDate } from "../lib/util";
 import { Icon } from "../components/Icon";
 import { ROLE_LABELS, sharedWithMe } from "../lib/cloud";
 import { firebaseConfigured } from "../lib/firebase";
-import { useGoogle } from "../lib/google/auth";
+import { signIn, signOut, useGoogle } from "../lib/google/auth";
+import { accountsOn, ownedBy } from "../lib/account";
+import { ThemeToggle } from "../components/ThemeToggle";
 import { deleteLocalHistory } from "../lib/localHistory";
 import type { Role } from "../lib/types";
 
@@ -20,26 +22,44 @@ export default function Home() {
   const [name, setName] = useState("");
 
   const signedIn = useGoogle((s) => Boolean(s.session && !s.session.fake));
+  const session = useGoogle((s) => s.session);
+  const checked = useGoogle((s) => s.checked);
+  const busy = useGoogle((s) => s.busy);
+  const email = session?.user.email.toLowerCase() ?? null;
+  // Dances belong to a Google account: signed out, there's nothing to list or start until you sign in.
+  const gated = accountsOn();
+  const locked = gated && !session;
   const [remote, setRemote] = useState<SharedEntry[]>([]);
 
   useEffect(() => {
     listProjects().then(setProjects);
   }, []);
+  // Dances made before accounts (no owner) go to the account that signs in here.
+  useEffect(() => {
+    if (!email || !projects) return;
+    const unowned = projects.filter((p) => !p.ownerEmail && (!p.share || p.share.role === "owner"));
+    if (!unowned.length) return;
+    const claimed = unowned.map((p) => ({ ...p, ownerEmail: email }));
+    void Promise.all(claimed.map(saveProject));
+    setProjects((list) => list?.map((p) => claimed.find((c) => c.id === p.id) ?? p) ?? null);
+  }, [email, projects]);
   // Dances others shared with this Google account (by email).
   useEffect(() => {
     if (!firebaseConfigured || !signedIn) return setRemote([]);
     sharedWithMe().then(setRemote, () => setRemote([]));
   }, [signedIn]);
 
-  const mine = projects?.filter((p) => !p.share || p.share.role === "owner") ?? null;
-  const sharedHere = (projects ?? []).filter((p) => p.share && p.share.role !== "owner");
+  const mine = projects?.filter((p) => (gated ? !locked && ownedBy(p, email) : !p.share || p.share.role === "owner")) ?? null;
+  const sharedHere = locked ? [] : (projects ?? []).filter((p) => p.share && p.share.role !== "owner");
   const shared: SharedEntry[] = [
     ...remote.map((r) => ({ ...r, local: sharedHere.find((p) => p.id === r.id) })),
     ...sharedHere.filter((p) => !remote.some((r) => r.id === p.id)).map((p) => ({ id: p.id, name: p.name, ownerName: p.share!.owner, role: p.share!.role, local: p })),
   ];
 
+  const named = name.trim();
   async function create() {
-    const project = newProject(name);
+    if (!named || locked) return;
+    const project = { ...newProject(named), ...(email ? { ownerEmail: email } : {}) };
     await saveProject(project);
     go({ name: "project", id: project.id, stage: "music" });
   }
@@ -60,16 +80,33 @@ export default function Home() {
     <main className="home">
       <header className="home-header">
         <div className="brand"><img src="/icon.svg" alt="" /> Groovy</div>
+        <div className="home-account">
+          {gated && checked && (session ? (
+            <>
+              {session.user.picture ? <img className="account-photo" src={session.user.picture} alt="" referrerPolicy="no-referrer" /> : <span className="drive-avatar">{session.user.name[0]}</span>}
+              <span className="small">{session.user.name}</span>
+              <button className="btn btn-sm btn-ghost" onClick={() => void signOut()}>Sign out</button>
+            </>
+          ) : (
+            <button className="btn btn-sm" disabled={busy} onClick={() => signIn()}>{busy ? "Going to Google…" : "Sign in with Google"}</button>
+          ))}
+          <ThemeToggle />
+        </div>
       </header>
 
       <section className="home-hero">
         <p className="home-tagline">Get groovy.</p>
         <h1>From the music cut<br />to the final recording.</h1>
         <p>Cut your music on the counts, build the choreography on top of it, then teach, block, and clean it, all in one place.</p>
-        {naming ? (
+        {locked ? (
+          <>
+            <button className="btn btn-primary btn-lg" disabled={!checked || busy} onClick={() => signIn()}>{busy ? "Going to Google…" : "Sign in with Google to start"}</button>
+            <p className="muted small home-signin-why">Your dances are kept with your Google account, so they're yours even when others use this computer, and you can share them with your troupe.</p>
+          </>
+        ) : naming ? (
           <form className="new-form" onSubmit={(e) => { e.preventDefault(); void create(); }}>
-            <input autoFocus placeholder="Name your dance" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setNaming(false)} />
-            <button className="btn btn-primary" type="submit">Create</button>
+            <input autoFocus required placeholder="Name your dance" aria-label="Dance name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Escape" && setNaming(false)} />
+            <button className="btn btn-primary" type="submit" disabled={!named} title={named ? undefined : "Give the dance a name first"}>Create</button>
             <button className="btn btn-ghost" type="button" onClick={() => setNaming(false)}>Cancel</button>
           </form>
         ) : (
@@ -79,8 +116,10 @@ export default function Home() {
 
       <section className="home-projects" aria-labelledby="recent">
         <h2 id="recent">Your dances</h2>
-        {mine === null ? null : mine.length === 0 ? (
-          <p className="muted">No dances yet. Start one above; it's saved in this browser.</p>
+        {locked ? (
+          <p className="muted">{checked ? "Sign in to see your dances." : ""}</p>
+        ) : mine === null ? null : mine.length === 0 ? (
+          <p className="muted">No dances yet. Start one above.</p>
         ) : (
           <ul className="project-grid">
             {mine.map((project) => (

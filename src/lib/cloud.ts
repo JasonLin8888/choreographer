@@ -147,7 +147,7 @@ function stable(value: unknown): string {
   return JSON.stringify(value, (_k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
 }
 
-const PERSONAL: (keyof Project)[] = ["stage", "updatedAt", "share", "comments", "notes", "edit", "suggestions"]; // not shared, or kept apart
+const PERSONAL: (keyof Project)[] = ["stage", "updatedAt", "share", "comments", "notes", "edit", "suggestions", "ownerEmail"]; // not shared, or kept apart
 function main(project: Project) {
   const out: Record<string, unknown> = { ...project };
   for (const key of PERSONAL) delete out[key];
