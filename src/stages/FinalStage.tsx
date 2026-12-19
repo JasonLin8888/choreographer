@@ -6,7 +6,7 @@ import { cancelExport, exportMp4, ffmpegReady } from "../lib/exportVideo";
 import { editedLength, editedTimeAt, lineUpPart, newEdit, partStart, segmentAt, soundtrack, split, trimAt, videoTimeAt } from "../lib/finalEdit";
 import { isPlain, LOOKS, NO_LOOK, svgMatrix } from "../lib/looks";
 import { buildScript, momentLabel } from "../lib/script";
-import { addUploadedVideo, addVideos, newVideos, saveFolderName, saveToDrive, saveVideoToDrive } from "../lib/driveSync";
+import { addUploadedVideo, addVideos, videosForFinal, saveFolderName, saveToDrive, saveVideoToDrive } from "../lib/driveSync";
 import type { DriveFile } from "../lib/google/drive";
 import { canEdit } from "../lib/cloud";
 import { DrivePicker } from "./rehearsal/DrivePicker";
@@ -86,7 +86,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
   async function pickFromDrive() {
     setChecking(true);
     try {
-      setDriveFiles(await newVideos(true));
+      setDriveFiles(await videosForFinal());
     } catch (e) {
       setNotice(`Couldn't check the Drive folder: ${e instanceof Error ? e.message : e}`);
     } finally {
@@ -374,7 +374,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
       <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
         <filter id="final-look" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values={svgMatrix(look)} /></filter>
       </svg>
-      {driveFiles && link && <DrivePicker single where="the dance" folderName={link.folderName} files={driveFiles} onAdd={takeDriveVideo} onClose={() => setDriveFiles(null)} />}
+      {driveFiles && <DrivePicker single where="the dance" folderName={link ? link.folderName : "Your Google Drive (newest first)"} files={driveFiles} onAdd={takeDriveVideo} onClose={() => setDriveFiles(null)} />}
       <input ref={fileInput} type="file" accept="video/*" hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
 
       <div className="final-body">
@@ -423,7 +423,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
                 <strong>{editor ? "Upload the final recording" : "No final edit yet"}</strong>
                 <span className="muted">{editor ? `Drop a video here or click to choose${signedIn ? " (it's saved to Drive too)" : ""}. The phone's sound is swapped for your clean music cut, lined up automatically.` : "The choreographer hasn't started the final edit."}</span>
               </button>
-              {editor && link && signedIn && <button className="btn" disabled={checking} onClick={() => void pickFromDrive()}><Icon name="drive" size={15} /> {checking ? "Checking Drive…" : "Pick from Drive"}</button>}
+              {editor && signedIn && <button className="btn" disabled={checking} onClick={() => void pickFromDrive()}><Icon name="drive" size={15} /> {checking ? "Checking Drive…" : "Pick from Drive"}</button>}
               {videos.length > 0 && <><p className="muted small">Or edit a video you already have:</p>{picker}</>}
             </div>
           )}
@@ -441,7 +441,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
               {editor && (
                 <div className="row">
                   <button className="btn btn-sm" onClick={() => fileInput.current?.click()}><Icon name="cloud" size={15} /> Upload from device</button>
-                  {link && signedIn && <button className="btn btn-sm" disabled={checking} onClick={() => void pickFromDrive()}><Icon name="drive" size={15} /> {checking ? "Checking…" : "Pick from Drive"}</button>}
+                  {signedIn && <button className="btn btn-sm" disabled={checking} onClick={() => void pickFromDrive()}><Icon name="drive" size={15} /> {checking ? "Checking…" : "Pick from Drive"}</button>}
                 </div>
               )}
               {uploading !== null && <div className="rh-progress"><span className="muted small">Saving to Drive… {Math.round(uploading * 100)}%</span><div className="rh-progress-bar"><div style={{ width: `${uploading * 100}%` }} /></div></div>}

@@ -1,4 +1,4 @@
-import { DriveError, findFolder, getFolder, listFolder, makeFolder, upload, type DriveFile } from "./google/drive";
+import { DriveError, findFolder, getFolder, listFolder, makeFolder, recentVideos, upload, type DriveFile } from "./google/drive";
 import { getMedia } from "./media";
 import { saveFile } from "./storage";
 import { extensionFor, videoDuration } from "./video";
@@ -36,6 +36,15 @@ export async function newVideos(forFinal = false): Promise<DriveFile[]> {
   const p = project();
   const known = new Set([...p.takes.map((t) => t.driveId), ...(p.drive?.hidden ?? [])]);
   return files.filter((f) => !known.has(f.id) && (forFinal ? f.appKind !== "final" : isVideoFromRehearsal(f))).sort((a, b) => Date.parse(b.modifiedTime ?? "0") - Date.parse(a.modifiedTime ?? "0"));
+}
+
+// Videos to pick the final recording from: the linked folder's, or with no folder linked, the newest videos anywhere in
+// the person's Drive.
+export async function videosForFinal(): Promise<DriveFile[]> {
+  if (project().drive) return newVideos(true);
+  const p = project();
+  const known = new Set(p.takes.map((t) => t.driveId));
+  return (await recentVideos()).filter((f) => !known.has(f.id) && f.appKind !== "final");
 }
 
 // Add picked Drive videos to Rehearsal or the final edit (each downloads when it's first opened). Returns the new takes.

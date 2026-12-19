@@ -12,7 +12,7 @@ import { useGoogle } from "../lib/google/auth";
 import type { CountsPerPhrase, Dancer, Note, Project } from "../lib/types";
 import { isAbout, taggables, taggedIds } from "../lib/comments";
 import { useMyDancer } from "../lib/me";
-import { formatTime, uid } from "../lib/util";
+import { formatTime, uid, SPEEDS, speedLabel } from "../lib/util";
 import { CountStrip } from "./notes/CountStrip";
 import { LyricsPanel } from "./notes/LyricsPanel";
 import { DraftCard, NoteCard } from "./notes/NoteCard";
@@ -21,7 +21,6 @@ import { DraftCard, NoteCard } from "./notes/NoteCard";
 // in each, scrolling along with the music like Spotify's lyrics. Notes pinned to a count go in the left margin, notes
 // pinned to a lyric in the right margin, like comments in Google Docs.
 
-const SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
 const NO_NOTES: PlacedNote[] = [];
 
 interface Draft {
@@ -442,7 +441,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
           <div className="seg speed" role="group" aria-label="Speed">
             <span className="seg-label">{preparing ? "Preparing…" : "Speed"}</span>
             {SPEEDS.map((s) => (
-              <button key={s} aria-pressed={rate === s} disabled={preparing} onClick={() => engine.setRate(project, s)}>{s === 1 ? "1×" : `${s}`}</button>
+              <button key={s} aria-pressed={rate === s} disabled={preparing} onClick={() => engine.setRate(project, s)}>{speedLabel(s)}</button>
             ))}
           </div>
         </Transport>

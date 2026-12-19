@@ -11,7 +11,7 @@ import { getMedia } from "../lib/media";
 import { deleteFile, saveFile } from "../lib/storage";
 import { useProject } from "../lib/store";
 import type { Note, Take } from "../lib/types";
-import { clamp, formatTime, relativeDate, uid } from "../lib/util";
+import { clamp, formatTime, relativeDate, uid, SPEEDS, speedLabel } from "../lib/util";
 import { extensionFor, recordingMime, videoDuration } from "../lib/video";
 import { LineUpControls, useLineUp } from "./video/LineUp";
 import { NoteEditor } from "./notes/NoteCard";
@@ -22,7 +22,6 @@ import { Prompter } from "./record/Prompter";
 // with the counts exactly. Watch takes back mirrored or slowed, and add notes that land on the count you're watching.
 
 const COUNTDOWNS = [0, 3, 5, 10];
-const SPEEDS = [0.5, 0.75, 1];
 
 type Rec = { kind: "idle" } | { kind: "countdown"; left: number } | { kind: "recording"; since: number } | { kind: "saving" };
 
@@ -409,7 +408,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                 <span className="time">{formatTime(videoTime)} / {formatTime(take.duration)}</span>
                 <div className="seg" role="group" aria-label="Speed">
                   <span className="seg-label">Speed</span>
-                  {SPEEDS.map((s) => <button key={s} aria-pressed={speed === s} onClick={() => setSpeed(s)}>{s === 1 ? "1×" : s}</button>)}
+                  {SPEEDS.map((s) => <button key={s} aria-pressed={speed === s} onClick={() => setSpeed(s)}>{speedLabel(s)}</button>)}
                 </div>
                 <button className={`toggle${mirror ? " toggle-on" : ""}`} aria-pressed={mirror} onClick={() => setMirror(!mirror)}>Mirror <kbd>M</kbd></button>
                 <button className="btn btn-sm" onClick={() => addNote("count")} title="Add a note on the count you're watching (N)">Note on count <kbd>N</kbd></button>

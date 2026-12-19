@@ -331,12 +331,25 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
 .strip-playhead { stroke: #fff; stroke-width: 2; }
 .speed button { padding: 0 7px; }
 
-@media (max-width: 1100px) {
-  .script-cols, .script-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .script-cols { display: none; }
-  .script-row .block { order: -1; }
-  .note-col-count { align-items: stretch; }
+/* The notes follow the room they have (not the window), so opening the Lyrics panel doesn't scramble them. Narrower:
+   notes on counts go under the 8-count, and notes on lyrics stay on the right. Narrowest: everything stacks. */
+.script-scroll { container-type: inline-size; }
+@container (max-width: 860px) {
+  .script-cols { grid-template-columns: minmax(0, 1fr) minmax(180px, 38%); }
+  .script-cols span:nth-child(1) { display: none; }
+  .script-cols span:nth-child(2) { text-align: left; }
+  .script-row { grid-template-columns: minmax(0, 1fr) minmax(180px, 38%); grid-template-areas: "block lyric" "count lyric"; gap: 8px 14px; }
+  .script-row .block { grid-area: block; }
+  .script-row .note-col-count { grid-area: count; align-items: stretch; }
+  .script-row .note-col-lyric { grid-area: lyric; }
+  .script-row .note-col-count:empty { display: none; }
   .note-card { max-width: none; }
+}
+@container (max-width: 560px) {
+  .script-cols { display: none; }
+  .script-row { grid-template-columns: minmax(0, 1fr); grid-template-areas: "block" "count" "lyric"; }
+}
+@media (max-width: 1100px) {
   .notes-body.with-panel { grid-template-columns: minmax(0, 1fr); }
   .lyrics-panel { position: absolute; inset: 0 0 0 auto; z-index: 5; width: min(360px, 100%); box-shadow: -10px 0 30px rgb(0 0 0 / .4); }
 }
@@ -564,14 +577,21 @@ kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; 
 
 /* ---------- final edit ---------- */
 .final-stage { display: grid; overflow: hidden; }
-.final-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0; }
+.final-body { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; }
+.final-body:has(> .final-panel) { grid-template-columns: minmax(0, 1fr) 320px; }
 .final-main { display: grid; grid-template-rows: minmax(0, 1fr) auto auto auto auto; gap: 10px; min-height: 0; padding: 14px; }
 .final-video { position: relative; min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: #000; overflow: hidden; }
 .final-video video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .final-gap-note { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .6); color: var(--muted); font-size: 20px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
 .final-compare-note { position: absolute; top: 10px; right: 10px; padding: 4px 10px; border-radius: 999px; background: rgb(0 0 0 / .65); color: #fff; font-size: 13px; font-weight: 650; }
-.final-help { margin: 0; }
-.final-empty { display: grid; align-content: center; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; }
+.final-help { margin: 0; text-align: center; }
+.final-main .record-controls { justify-content: center; flex-wrap: wrap; }
+.final-main .record-controls .grow { display: none; }
+.final-main > .record-notice { justify-self: center; }
+.final-empty { display: grid; align-content: center; justify-items: stretch; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; text-align: center; }
+.final-empty > .btn { justify-self: center; }
+.final-empty .final-pick { text-align: left; }
+.final-main:has(> .final-empty) { grid-template-rows: 1fr auto; }
 .final-empty .rh-drop { min-height: 220px; }
 .final-picker { display: grid; gap: 10px; }
 .final-picker h4 { margin: 0 0 4px; font-weight: 600; }

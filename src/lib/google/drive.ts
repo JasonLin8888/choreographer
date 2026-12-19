@@ -71,6 +71,15 @@ function toFile(f: Record<string, unknown>): DriveFile {
   };
 }
 
+// The newest videos anywhere in the person's Drive (their own and ones shared with them), for picking a video when the
+// dance has no linked folder.
+export async function recentVideos(limit = 100): Promise<DriveFile[]> {
+  if (isFake()) return fake.files.filter((f) => f.mimeType.startsWith("video/")).map(({ parent: _p, blob: _b, ...f }) => f);
+  const q = encodeURIComponent("mimeType contains 'video/' and trashed = false");
+  const body = await (await call(`${API}/files?q=${q}&fields=files(${FIELDS})&pageSize=${limit}&orderBy=modifiedTime desc&supportsAllDrives=true&includeItemsFromAllDrives=true`)).json();
+  return (body.files as Record<string, unknown>[]).map(toFile);
+}
+
 export async function getFolder(id: string): Promise<DriveFolder> {
   if (isFake()) return fake.getFolder(id);
   const f = await (await call(`${API}/files/${id}?fields=id,name,mimeType,webViewLink&supportsAllDrives=true`)).json();

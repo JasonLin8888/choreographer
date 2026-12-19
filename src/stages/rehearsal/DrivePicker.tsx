@@ -79,7 +79,7 @@ export function DrivePicker({ folderName, files, onAdd, onClose, single = false,
           {files.length > 0 && !groups.length && <p className="muted small">No videos match.</p>}
         </div>
         <footer className="picker-foot">
-          <span className="muted small grow">Videos on this computer: use “Upload from device” instead; they're saved to this folder.</span>
+          <span className="muted small grow">Videos on this computer: use “Upload from device” instead; they're saved to Drive too.</span>
           <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
           <button className="btn btn-primary" disabled={!picked.size} onClick={() => onAdd(files.filter((f) => picked.has(f.id)))}>{single ? "Use this video" : `Add ${picked.size || ""} video${picked.size === 1 ? "" : "s"}`}</button>
         </footer>

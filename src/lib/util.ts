@@ -33,3 +33,7 @@ export function relativeDate(time: number) {
   if (hours < 24) return `${hours} hr ago`;
   return new Date(time).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
+
+// Playback speeds offered wherever music or video can be slowed down or sped up.
+export const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+export const speedLabel = (s: number) => `${s}×`;

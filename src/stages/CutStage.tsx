@@ -18,7 +18,7 @@ import { PAD, TRACK_H, Timeline, type Ghost, type HandleKind } from "./cut/Timel
 type SnapMode = "off" | "beats" | "phrase";
 
 type Drag =
-  | { kind: "bin"; sourceId: string; x: number; y: number; ghost: Ghost | null }
+  | { kind: "bin"; sourceId: string; x: number; y: number; fromX: number; fromY: number; ghost: Ghost | null }
   | { kind: "move"; clipId: string; grab: number; x0: number; y0: number; started: boolean; ghost: Ghost | null }
   | { kind: "trim-in" | "trim-out" | "fade-in" | "fade-out"; clipId: string }
   | { kind: "playhead" };
@@ -114,7 +114,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
   function onBinDown(e: React.PointerEvent, sourceId: string) {
     if (e.button !== 0) return;
     e.preventDefault();
-    setDrag({ kind: "bin", sourceId, x: e.clientX, y: e.clientY, ghost: null });
+    setDrag({ kind: "bin", sourceId, x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, ghost: null });
   }
 
   function onRulerDown(e: React.PointerEvent) {
@@ -211,6 +211,15 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
           commit((proj) => ({ ...proj, clips: [...proj.clips, clip], trackCount: Math.max(proj.trackCount, d.ghost!.track + 1) }));
           setSelectedId(clip.id);
         }
+        // A click (not a drag) on a song adds it to the end of the cut, starting right where the music so far ends.
+        if (d.kind === "bin" && Math.hypot(d.x - d.fromX, d.y - d.fromY) < 5) {
+          const source = p.sources.find((s) => s.id === d.sourceId)!;
+          const end = Math.max(0, ...p.clips.map(clipEnd));
+          const last = [...p.clips].sort((a, b) => clipEnd(b) - clipEnd(a))[0];
+          const clip = makeClip(source, last?.track ?? 0, end);
+          commit((proj) => ({ ...proj, clips: [...proj.clips, clip], trackCount: Math.max(proj.trackCount, clip.track + 1) }));
+          setSelectedId(clip.id);
+        }
         if (d.kind === "move" && d.started && d.ghost?.valid) {
           const g = d.ghost;
           commit((proj) => ({ ...proj, clips: proj.clips.map((c) => (c.id === d.clipId ? { ...c, start: g.start, track: g.track } : c)), trackCount: Math.max(proj.trackCount, g.track + 1) }));
@@ -305,7 +314,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
     <main className={`stage cut-stage${drag ? " is-dragging" : ""}`}>
       <section className="bin" aria-label="Songs">
         {project.sources.map((source) => (
-          <div key={source.id} className="bin-card" onPointerDown={(e) => onBinDown(e, source.id)} title="Drag onto a track">
+          <div key={source.id} className="bin-card" onPointerDown={(e) => onBinDown(e, source.id)} title="Click to add it to the end of the cut, or drag it onto a track">
             <span className="bin-grip" aria-hidden="true">⋮⋮</span>
             <span className="bin-name">{source.name}</span>
             <span className="muted small">{formatTime(source.duration)} · {source.bpm} BPM{usedCounts.get(source.id) ? ` · used ${usedCounts.get(source.id)}×` : ""}</span>
@@ -353,7 +362,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
             onRulerDown={onRulerDown}
             onBackground={() => setSelectedId(null)}
           />
-          {project.clips.length === 0 && <p className="timeline-empty">Drag a song from above onto a track</p>}
+          {project.clips.length === 0 && <p className="timeline-empty">Click a song above to add it, or drag it onto a track</p>}
         </div>
         <Inspector project={project} selected={selected} position={position} onSplit={split} onDelete={remove} onExport={() => void exportCut()} exporting={exporting} onSaveToDrive={signedIn ? () => void saveCutToDrive() : undefined} driveSave={driveSave} />
       </div>

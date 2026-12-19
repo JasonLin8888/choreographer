@@ -17,7 +17,7 @@ import { buildScript, momentLabel } from "../lib/script";
 import { deleteFile } from "../lib/storage";
 import { useProject } from "../lib/store";
 import type { Comment, Mark, Reply, Take } from "../lib/types";
-import { clamp, formatPrecise, formatTime, relativeDate, uid } from "../lib/util";
+import { clamp, formatPrecise, formatTime, relativeDate, uid, SPEEDS, speedLabel } from "../lib/util";
 import { extensionFor, videoDuration } from "../lib/video";
 import { CommentCard, TagInput } from "./rehearsal/CommentCard";
 import { DrawingLayer, MARK_COLORS, pictureRect, type Rect, type Tool } from "./rehearsal/Drawing";
@@ -30,7 +30,6 @@ import { LineUpControls, useLineUp } from "./video/LineUp";
 // higher"), get replies, and be checked off as fixed, so cleaning notes become a checklist. Every comment also shows the
 // count it lands on.
 
-const SPEEDS = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
 const TOOLS: { id: Tool; label: string; key: string }[] = [
   { id: "arrow", label: "Arrow", key: "A" },
   { id: "circle", label: "Circle", key: "O" },
@@ -558,7 +557,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                 <span className="time">{formatPrecise(time)} / {formatTime(length)}</span>
                 <div className="seg" role="group" aria-label="Speed">
                   <span className="seg-label">Speed</span>
-                  {SPEEDS.map((s) => <button key={s} aria-pressed={speed === s} onClick={() => setSpeed(s)}>{s === 1 ? "1×" : s}</button>)}
+                  {SPEEDS.map((s) => <button key={s} aria-pressed={speed === s} onClick={() => setSpeed(s)}>{speedLabel(s)}</button>)}
                 </div>
                 <button className={`toggle${mirror ? " toggle-on" : ""}`} aria-pressed={mirror} onClick={() => setMirror(!mirror)}>Mirror <kbd>M</kbd></button>
                 <span className="grow" />

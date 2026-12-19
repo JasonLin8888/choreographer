@@ -16,7 +16,7 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
 1. **Home:** sign in with Google, then start a new dance (it needs a name) or reopen one at the stage you left it. Dances belong to the Google account that made them, and every dance is kept online (in Firebase, private until you share it), so it opens on any computer you sign in on; each browser also keeps a copy, so it works offline. A browser lists and opens only the signed-in account's dances (dances made before accounts go to the first account that signs in, and go online then). The app's files go into a "Groovy" folder inside the linked troupe folder, or "Groovy/<dance name>" in your own Drive, with a subfolder for each page: "Music" (songs), "Music cut" (the finished cut, saved with "Save the cut to Drive"), "Record" (takes, saved as they're recorded or uploaded), "Rehearsal" and "Final edit". Light or dark mode with the switch at the top right, remembered in the browser.
 2. **Music:** upload songs (drag and drop or the Upload button), up to 99:59 in all. Each song's tempo and first beat are detected.
 3. **Music cut:**
-   - Drag songs from the top onto tracks. A grey shadow shows where they'll land, and they stick back to back.
+   - Click a song at the top to add it to the end of the cut, or drag it onto a track. A grey shadow shows where they'll land, and they stick back to back.
    - Every clip shows its song's counts: a long gold line on each count 1, short lines on the other counts. The ruler shows the counts of the whole cut.
    - Trim the ends of a clip and they snap to a count 1 (or to any beat, or off). A dot on each end turns green when that end is on a count 1.
    - Per clip: volume, normalize, muffle, fade in/out measured in counts, split (S), delete (⌫).
@@ -29,14 +29,14 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - Notes pinned to a count go in the left margin, notes pinned to a lyric in the right margin, like comments in Google Docs, with your name on them. Double-click a count or lyric, use the + beside a lyric, or press N (count) or L (lyric) at the playhead while the music plays.
    - Lyrics are looked up on LRCLIB automatically (matching the song's length), or searched, pasted (plain or LRC), and nudged earlier or later. Plain lyrics can be timed by tapping T as each line starts.
    - Notes point at a moment in the original song, so they stay put when the cut changes; notes on parts cut out are kept in a list at the bottom.
-   - A count strip above the player shows the next few counts, and playback slows to 0.5–0.9× without changing pitch.
+   - A count strip above the player shows the next few counts, and playback goes from 0.25× to 2× without changing pitch.
 
 5. **Blocking** (first part):
    - Dancers: add them one by one or paste a list. Each has a color and is labeled on stage by initials (with extra letters when two would match, like arrangeus), with the full name underneath.
    - A stage seen from above, audience at the bottom, with a grid and numbered marks along the front (0 at center). Dancers waiting offstage stand in the wings.
    - Formations are set on a count (snapped to a count 1, or any count), and dancers move into each one over a set number of counts just before (2, 4, 8, 16, any number, or untimed). The formation bar under the stage shows where each one is set and how long each transition takes, and flags a transition that's longer than the time since the last formation.
    - Drag dancers (shift-click or drag a box to move several), nudge with the arrows, drag into the wings to take them offstage. Recolor dancers within one formation to show different choreography (left vs right side, canon entrances).
-   - Play the music and watch dancers move between formations, at full or slowed speed.
+   - Play the music and watch dancers move between formations, at any speed from 0.25× to 2×.
 6. **Blocking paths** (second part):
    - Planned paths: every transition is planned so dancers don't run into each other. Each dancer starts with a straight line; the longest moves are planned first, and anyone who'd come too close to someone curves to one side or starts a count or two later. Dashed lines on the stage show where each dancer goes. "Straight" turns planning off.
    - Transition check: lists pairs who still bump into each other (and when) and dancers who'd have to run (more than 1.5 squares a count). Clicking one picks those dancers and jumps there. The formation bar marks transitions with problems.
@@ -46,7 +46,7 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - Film yourself with the camera after a countdown (none, 3, 5 or 10 s, with beeps), starting at the playhead or from the top. The music is recorded straight from the app into the video, so takes sound clean and line up with the counts exactly; the microphone can be mixed in for counting out loud.
    - While recording, the screen shows the 8-count and count in big type, the lyric being sung and the next one, and the notes pinned to this 8-count and the next.
    - Or upload videos: each one is lined up with the music automatically by matching its sound to the cut (or by hand, a count or a tenth of a second at a time).
-   - Watch takes mirrored or slowed (0.5×, 0.75×), with the same notes on screen, and press N or L to add a note on the count or lyric you're watching. Those notes are pinned to the song, so they show up in Notes too (marked with the take's name).
+   - Watch takes mirrored, at 0.25× to 2×, with the same notes on screen, and press N or L to add a note on the count or lyric you're watching. Those notes are pinned to the song, so they show up in Notes too (marked with the take's name).
    - Rename, download (MP4 where the browser can record it), or delete takes.
 
 8. **Rehearsal** (core):
@@ -54,7 +54,7 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - Comment on an exact frame: pause, step frame by frame (← →, Shift for a second), and press C. Draw on the frame with an arrow, circle, or pen in five colors; the drawing shows again whenever you land on that frame, and follows mirror view.
    - Type @ to tag dancers from Blocking ("@Amy Chen arms higher"), and filter comments by dancer.
    - Replies, and a Fix check on each comment, so cleaning notes become a checklist: "To fix", "Fixed", or all.
-   - Markers on the scrubber show every comment (red to fix, green fixed), with the counts' 8-count marks underneath. Speeds 0.5–0.9× and 1×.
+   - Markers on the scrubber show every comment (red to fix, green fixed), with the counts' 8-count marks underneath. Speeds 0.25× to 2×.
 
 9. **Final edit** (core):
    - Upload the final recording (or pick any take or rehearsal video). Its phone sound is swapped for the clean music cut, lined up by sound automatically.

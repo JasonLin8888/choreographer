@@ -8,7 +8,7 @@ import { timelineDuration } from "../lib/counts";
 import { buildScript, momentLabel, snapToCount, songMomentAt } from "../lib/script";
 import { useProject } from "../lib/store";
 import type { Dancer, Formation, Project, Spot } from "../lib/types";
-import { formatTime, relativeDate, uid } from "../lib/util";
+import { formatTime, relativeDate, uid, SPEEDS, speedLabel } from "../lib/util";
 import { canEdit, lastEditOf, useSync } from "../lib/cloud";
 import { useMyDancer } from "../lib/me";
 import { DancersPanel } from "./blocking/DancersPanel";
@@ -21,7 +21,6 @@ import { usePlans } from "./blocking/usePlans";
 // into each one over a number of counts just before it. Between formations they move in straight lines for now.
 
 const TRANSITIONS = [2, 4, 8, 16];
-const SPEEDS = [0.5, 0.75, 1];
 
 function useEngineRate() {
   const [, bump] = useState(0);
@@ -410,7 +409,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
           <div className="seg speed" role="group" aria-label="Speed">
             <span className="seg-label">{preparing ? "Preparing…" : "Speed"}</span>
             {SPEEDS.map((s) => (
-              <button key={s} aria-pressed={rate === s} disabled={preparing} onClick={() => engine.setRate(project, s)}>{s === 1 ? "1×" : `${s}`}</button>
+              <button key={s} aria-pressed={rate === s} disabled={preparing} onClick={() => engine.setRate(project, s)}>{speedLabel(s)}</button>
             ))}
           </div>
         </Transport>
