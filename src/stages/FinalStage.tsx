@@ -6,7 +6,7 @@ import { cancelExport, exportMp4, ffmpegReady } from "../lib/exportVideo";
 import { editedLength, editedTimeAt, lineUpPart, newEdit, partStart, segmentAt, soundtrack, split, trimAt, videoTimeAt } from "../lib/finalEdit";
 import { isPlain, LOOKS, NO_LOOK, svgMatrix } from "../lib/looks";
 import { buildScript, momentLabel } from "../lib/script";
-import { addUploadedVideo, addVideos, newVideos, saveToDrive, saveVideoToDrive } from "../lib/driveSync";
+import { addUploadedVideo, addVideos, newVideos, saveFolderName, saveToDrive, saveVideoToDrive } from "../lib/driveSync";
 import type { DriveFile } from "../lib/google/drive";
 import { canEdit } from "../lib/cloud";
 import { DrivePicker } from "./rehearsal/DrivePicker";
@@ -71,7 +71,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
     commit((p) => ({ ...p, edit: newEdit(added) }));
     setSelectedId(null);
     if (useProject.getState().project!.clips.length) void lineUp(added, file);
-    if (!link || !signedIn) return setNotice(`The recording is only on this computer for now. ${link ? "Sign in with Google" : "Link the troupe's Drive folder (the Drive button)"} to save it to Drive too.`);
+    if (!signedIn) return setNotice("The recording is only on this computer for now. Sign in with Google to save it to Drive too.");
     setUploading(0);
     try {
       await saveVideoToDrive(added, file, setUploading);
@@ -421,7 +421,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
               <button className="dropzone rh-drop" disabled={!editor} onClick={() => fileInput.current?.click()}>
                 <span className="dropzone-icon"><Icon name="cloud" size={30} /></span>
                 <strong>{editor ? "Upload the final recording" : "No final edit yet"}</strong>
-                <span className="muted">{editor ? `Drop a video here or click to choose${link && signedIn ? " (it's saved to the Drive folder too)" : ""}. The phone's sound is swapped for your clean music cut, lined up automatically.` : "The choreographer hasn't started the final edit."}</span>
+                <span className="muted">{editor ? `Drop a video here or click to choose${signedIn ? " (it's saved to Drive too)" : ""}. The phone's sound is swapped for your clean music cut, lined up automatically.` : "The choreographer hasn't started the final edit."}</span>
               </button>
               {editor && link && signedIn && <button className="btn" disabled={checking} onClick={() => void pickFromDrive()}><Icon name="drive" size={15} /> {checking ? "Checking Drive…" : "Pick from Drive"}</button>}
               {videos.length > 0 && <><p className="muted small">Or edit a video you already have:</p>{picker}</>}
@@ -526,9 +526,9 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
               {exporting.kind === "done" && (
                 <a className="btn btn-sm export-done" href={exporting.url} download={exporting.name}><Icon name="download" size={15} /> Download {exporting.name} ({(exporting.size / 1e6).toFixed(1)} MB)</a>
               )}
-              {exporting.kind === "done" && project.drive && signedIn && (
+              {exporting.kind === "done" && signedIn && (
                 driveSave?.kind === "saving" ? <p className="muted small">Saving to Drive… {Math.round(driveSave.fraction * 100)}%</p>
-                  : driveSave?.kind === "saved" ? <p className="small">Saved “{driveSave.name}” to {project.drive.saveFolderName ?? project.drive.folderName}.</p>
+                  : driveSave?.kind === "saved" ? <p className="small">Saved “{driveSave.name}” to {saveFolderName()}.</p>
                   : <button className="btn btn-sm" onClick={() => void exportToDrive(exporting.blob, exporting.name)}><Icon name="drive" size={15} /> Save to Drive</button>
               )}
               {exporting.kind === "done" && driveSave?.kind === "error" && (

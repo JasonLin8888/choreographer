@@ -128,9 +128,9 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
       const added = await addUploadedVideo(file, "rehearsal");
       if (i === 0) setVideoId(added.id);
       if (useProject.getState().project!.clips.length) void lineUp(added, file);
-      if (link && signedIn) void sendToDrive(added, file);
+      if (signedIn) void sendToDrive(added, file);
     }
-    if (list.length && !(link && signedIn)) setNotice(`${list.length > 1 ? "These videos are" : "This video is"} only on this computer for now. ${link ? "Sign in with Google" : "Link the troupe's Drive folder (the Drive button)"}, then use “Save to Drive” so everyone can watch.`);
+    if (list.length && !signedIn) setNotice(`${list.length > 1 ? "These videos are" : "This video is"} only on this computer for now. Sign in with Google, then use “Save to Drive”.`);
   }
 
   function addFromDrive(files: DriveFile[]) {
@@ -436,7 +436,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
             </div>
             <div className="row">
               {t.driveId && local && url && <button className="btn btn-sm btn-ghost" title="It downloads again from Drive when you open it" onClick={() => { void dropLocalCopy(t.fileKey); setLocal(false); setVideoId(null); }}>Free space on this computer</button>}
-              {!t.driveId && link && signedIn && editor && url && uploads[t.id] === undefined && <button className="btn btn-sm btn-ghost" onClick={() => void getMedia(t).then((b) => b && sendToDrive(t, b))}><Icon name="drive" size={14} /> Save to Drive</button>}
+              {!t.driveId && signedIn && editor && url && uploads[t.id] === undefined && <button className="btn btn-sm btn-ghost" onClick={() => void getMedia(t).then((b) => b && sendToDrive(t, b))}><Icon name="drive" size={14} /> Save to Drive</button>}
             </div>
           </div>
         )}
@@ -457,7 +457,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                   {available.length > 0 && !checking && <span className="rh-new-count">{available.length} new</span>}
                 </button>
               )}
-              <button className="btn btn-sm" title={link && signedIn ? "Saved to the Drive folder too, so everyone can watch" : undefined} onClick={() => fileInput.current?.click()}>
+              <button className="btn btn-sm" title={signedIn ? (link ? "Saved to the Drive folder too, so everyone can watch" : "Saved to your Drive too, so it opens on any computer") : undefined} onClick={() => fileInput.current?.click()}>
                 <Icon name="cloud" size={15} /> Upload from device
               </button>
               <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={(e) => { void uploadVideos(e.target.files); e.target.value = ""; }} />

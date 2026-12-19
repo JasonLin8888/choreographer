@@ -172,6 +172,9 @@ function fromCommentDoc(d: CommentDoc, replies: Reply[]): Comment {
   return { ...rest, marks: JSON.parse(marks || "[]"), replies };
 }
 
+// Shared with anyone besides the owner.
+const isOpen = (d: Pick<DanceDoc, "link" | "people">) => d.link !== "off" || Object.keys(d.people).length > 0;
+
 function roleIn(d: DanceDoc, me: { uid: string; email: string }): Role | null {
   if (d.owner === me.uid) return "owner";
   const person = d.people[me.email];
@@ -185,7 +188,7 @@ export async function shareDance(project: Project): Promise<void> {
   const me = await cloudUser();
   const { db } = firebase();
   const dance: DanceDoc = {
-    owner: me.uid, ownerEmail: me.email, ownerName: me.name, name: project.name, link: "off", people: {}, emails: [], dancersSee: ALL_STAGES,
+    owner: me.uid, ownerEmail: me.email, ownerName: me.name, name: project.name, link: "off", people: {}, emails: [me.email], dancersSee: ALL_STAGES,
     project: stable(main(project)), rev: 1, client: CLIENT, updatedBy: { email: me.email, name: me.name },
   };
   // The dance first: the rules for its notes and comments look it up to see who may write them.
@@ -199,15 +202,26 @@ export async function shareDance(project: Project): Promise<void> {
     for (const r of c.replies) batch.set(doc(db, "dances", project.id, "replies", r.id), { ...r, authorEmail: r.authorEmail ?? me.email, commentId: c.id });
   }
   await batch.commit();
-  const share = { role: "owner" as const, owner: me.name, dancersSee: ALL_STAGES, syncedAt: Date.now() };
-  useProject.setState((s) => (s.project?.id === project.id ? { project: { ...s.project, share } } : s));
+  const share = { role: "owner" as const, owner: me.name, dancersSee: ALL_STAGES, syncedAt: Date.now(), open: false };
   const now = useProject.getState().project;
-  if (now?.id === project.id) await saveProject(now);
-  startSync(project.id);
+  if (now?.id === project.id) {
+    useProject.setState({ project: { ...now, share } });
+    await saveProject(useProject.getState().project!);
+    startSync(project.id);
+  } else await saveProject({ ...project, share });
 }
 
-// Stop sharing: the dance goes back to being only in this browser.
-export async function stopSharing(id: string) {
+// Every dance of a signed-in choreographer is kept online, private to them until they share it: it opens on any
+// computer they sign in on. (Online is the same as "shared with nobody yet".)
+export const putOnline = shareDance;
+
+// Stop sharing with others: the dance stays online, private again.
+export async function makePrivate(id: string) {
+  await updateSharing(id, { people: {}, link: "off" });
+}
+
+// Delete the dance online: its documents, comments and history (the songs and videos stay in Drive).
+export async function deleteOnline(id: string) {
   const { db } = firebase();
   for (const sub of ["comments", "replies", "requests", "parts", "history"]) {
     const all = await getDocs(collection(db, "dances", id, sub));
@@ -223,7 +237,7 @@ export async function stopSharing(id: string) {
 export async function updateSharing(id: string, change: Partial<Pick<DanceDoc, "link" | "people" | "dancersSee">>) {
   const { db } = firebase();
   const patch: Record<string, unknown> = { ...change };
-  if (change.people) patch.emails = Object.keys(change.people);
+  if (change.people) patch.emails = [...new Set([...Object.keys(change.people), ...(useSync.getState().ownerEmail ? [useSync.getState().ownerEmail] : [])])];
   await updateDoc(doc(db, "dances", id), patch);
 }
 
@@ -244,14 +258,16 @@ export function watchRequests(id: string, onChange: (requests: AccessRequest[]) 
   return onSnapshot(collection(db, "dances", id, "requests"), (snap) => onChange(snap.docs.map((d) => ({ uid: d.id, ...(d.data() as Omit<AccessRequest, "uid">) })).sort((a, b) => a.at - b.at)), () => onChange([]));
 }
 
-// Dances others shared with me (by email; dances opened through "anyone with the link" are kept in this browser).
-export async function sharedWithMe(): Promise<{ id: string; name: string; ownerName: string; role: Role }[]> {
+// The dances online for this account: its own (the owner's email is in the list too) and those others shared with
+// it by email (dances opened through "anyone with the link" are kept in this browser).
+export async function onlineDances(): Promise<{ id: string; name: string; ownerName: string; role: Role; updatedAt: number }[]> {
   const me = await cloudUser();
   const { db } = firebase();
   const snap = await getDocs(query(collection(db, "dances"), where("emails", "array-contains", me.email)));
   return snap.docs.map((d) => {
-    const data = d.data() as DanceDoc;
-    return { id: d.id, name: data.name, ownerName: data.ownerName, role: data.people[me.email]?.role ?? "viewer" };
+    const data = d.data() as DanceDoc & { updatedAt?: { toMillis(): number } };
+    const role: Role = data.owner === me.uid ? "owner" : data.people[me.email]?.role ?? "viewer";
+    return { id: d.id, name: data.name, ownerName: data.ownerName, role, updatedAt: data.updatedAt?.toMillis() ?? 0 };
   });
 }
 
@@ -295,7 +311,8 @@ export async function fetchDance(id: string, local?: Project | null): Promise<Op
     comments,
     stage: base.stage ?? "rehearsal",
     updatedAt: Date.now(),
-    share: { role, owner: d.ownerName, dancersSee: d.dancersSee, syncedAt: Date.now() },
+    share: { role, owner: d.ownerName, dancersSee: d.dancersSee, syncedAt: Date.now(), open: isOpen(d) },
+    ...(role === "owner" ? { ownerEmail: me.email } : {}),
   };
   return { project };
 }
@@ -500,10 +517,12 @@ export function startSync(id: string) {
     const changed = remote !== synced.main;
     if (force || (changed && d.client !== CLIENT)) {
       synced.main = remote;
-      receive((p) => ({ ...p, ...(JSON.parse(d.project) as Project), id, share: { role, owner: d.ownerName, dancersSee: d.dancersSee, syncedAt: Date.now() } }));
+      receive((p) => ({ ...p, ...(JSON.parse(d.project) as Project), id, share: { role, owner: d.ownerName, dancersSee: d.dancersSee, syncedAt: Date.now(), open: isOpen(d) } }));
     } else {
-      receive((p) => (p.share?.role === role && stable(p.share.dancersSee) === stable(d.dancersSee) ? p : { ...p, share: { role, owner: d.ownerName, dancersSee: d.dancersSee, syncedAt: p.share?.syncedAt ?? Date.now() } }));
+      receive((p) => (p.share?.role === role && stable(p.share.dancersSee) === stable(d.dancersSee) && p.share.open === isOpen(d) ? p : { ...p, share: { role, owner: d.ownerName, dancersSee: d.dancersSee, syncedAt: p.share?.syncedAt ?? Date.now(), open: isOpen(d) } }));
     }
+    // Dances shared before every dance went online didn't list the owner's email (needed to find your own dances).
+    if (role === "owner" && !d.emails.includes(d.ownerEmail)) void updateDoc(doc(db, "dances", id), { emails: [...d.emails, d.ownerEmail] }).catch(() => undefined);
     useProject.setState({ guard: canEdit(role) ? null : guardFor(role, me.email) });
   }
   function applyComments() {

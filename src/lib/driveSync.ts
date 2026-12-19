@@ -52,9 +52,26 @@ export function addVideos(files: DriveFile[], kind: "rehearsal" | "final" = "reh
 // it), the app makes a folder of its own in the person's Drive and saves there instead.
 export const APP_FOLDER = "Groovy";
 
+// Without a linked folder, the app's files go into "Groovy/<dance name>" in the person's own Drive, so the dance has
+// its music and videos on any computer they sign in on.
+async function ownFolder(): Promise<string> {
+  const known = project().ownFolder;
+  if (known) return known.id;
+  const root = (await findFolder(APP_FOLDER, "root")) ?? (await makeFolder(APP_FOLDER));
+  const folder = await makeFolder(project().name, root.id);
+  commit((p) => ({ ...p, ownFolder: { id: folder.id, name: `${APP_FOLDER}/${folder.name}` } }));
+  return folder.id;
+}
+
+// Where the app's own files for this dance are saved, for messages ("Saved to …").
+export const saveFolderName = () => {
+  const p = project();
+  return p.drive ? p.drive.saveFolderName ?? p.drive.folderName : p.ownFolder?.name ?? `${APP_FOLDER}/${p.name}`;
+};
+
 async function saveFolder(): Promise<string> {
   const link = project().drive;
-  if (!link) throw new DriveError("Link this dance to a Drive folder first.");
+  if (!link) return ownFolder();
   if (link.saveFolderId) return link.saveFolderId;
   let saveFolderId: string, saveFolderName: string, saveInside: boolean;
   try {
@@ -76,6 +93,11 @@ export async function saveToDrive(blob: Blob, name: string, kind: "song" | "rehe
   try {
     return await upload(blob, name, target, kind, onProgress);
   } catch (e) {
+    // The dance's own folder was deleted: make it again.
+    if (!project().drive && e instanceof DriveError && e.status === 404) {
+      commit((p) => ({ ...p, ownFolder: undefined }));
+      return upload(blob, name, await ownFolder(), kind, onProgress);
+    }
     // The save folder was deleted (404), or it's a Groovy folder someone else made that this account can't add to
     // (403): pick the save folder again.
     if (!(e instanceof DriveError) || (e.status !== 404 && !(e.status === 403 && project().drive?.saveInside))) throw e;

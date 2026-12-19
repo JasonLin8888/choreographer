@@ -104,6 +104,7 @@ export interface Project {
   edit: FinalEdit | null;
   drive: DriveLink | null;
   ownerEmail?: string; // the Google account that made the dance (dances are kept per account)
+  ownFolder?: { id: string; name: string }; // where the app saves songs and videos when no troupe folder is linked
   share?: ShareInfo | null; // set when the dance is shared (kept in Firebase; this browser keeps a copy)
 }
 
@@ -117,6 +118,7 @@ export interface ShareInfo {
   owner: string; // the owner's name
   dancersSee: StageId[]; // the stages dancers and viewers can open
   syncedAt: number; // when this copy last matched the shared dance (this browser only)
+  open?: boolean; // shared with anyone besides the owner (every dance is online; most are private)
 }
 
 // The Google Drive folder a dance is linked to: where the troupe's rehearsal videos are. New videos there show up in

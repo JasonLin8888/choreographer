@@ -8,7 +8,7 @@ import { ShareButton } from "../components/SharePanel";
 import { useMyDancer } from "../lib/me";
 import { accountsOn, myEmail as currentEmail, signInChecked } from "../lib/account";
 import { ThemeToggle } from "../components/ThemeToggle";
-import { canEdit, fetchDance, NeedsSignIn, requestAccess, startSync, stopSync, useSync } from "../lib/cloud";
+import { putOnline, canEdit, fetchDance, NeedsSignIn, requestAccess, startSync, stopSync, useSync } from "../lib/cloud";
 import { firebaseConfigured } from "../lib/firebase";
 import { signIn, useGoogle } from "../lib/google/auth";
 import { hasLocalCopy } from "../lib/media";
@@ -52,6 +52,9 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
       open(migrate(project));
       project.sources.forEach((source) => void engine.load(source));
       if (project.share) startSync(project.id);
+      else if (firebaseConfigured && accountsOn() && project.ownerEmail && project.ownerEmail === currentEmail() && !useGoogle.getState().session?.fake) {
+        void putOnline(project).catch((e) => console.warn("Groovy: couldn't put the dance online", e));
+      }
       void startLocalHistory(project.id);
     };
     (async () => {
@@ -95,10 +98,10 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
   const songsSaving = useRef(false);
   const [songError, setSongError] = useState<string | null>(null);
   useEffect(() => {
-    if (!shared || !mayEdit || !project?.drive || !signedIn || !unsavedSongs || songsSaving.current) return;
+    if (!shared || !mayEdit || !signedIn || !unsavedSongs || songsSaving.current) return;
     songsSaving.current = true;
     saveSongs().then(() => setSongError(null), (e) => setSongError(e instanceof Error ? e.message : String(e))).finally(() => { songsSaving.current = false; });
-  }, [shared, mayEdit, project?.drive, signedIn, unsavedSongs]);
+  }, [shared, mayEdit, signedIn, unsavedSongs]);
   useEffect(() => {
     project?.sources.forEach((source) => void engine.load(source));
   }, [project?.sources]);
@@ -239,10 +242,10 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
         </div>
       )}
       {project.share && sync.error && <div className="share-banner is-error"><span>{sync.error}</span></div>}
-      {shared && mayEdit && unsavedSongs > 0 && (!project.drive || songError) && (
+      {shared && mayEdit && unsavedSongs > 0 && songError && (
         <div className="share-banner is-error">
           <Icon name="music" size={15} />
-          <span>{songError ? `Couldn't save the music to Drive: ${songError}` : `Only you can hear the music: ${unsavedSongs > 1 ? "the songs are" : "the song is"} only on this computer. Link the troupe's Drive folder (the Drive button) and Groovy saves ${unsavedSongs > 1 ? "them" : "it"} there for everyone.`}</span>
+          <span>Couldn't save the music to Drive, so it only plays on this computer: {songError}</span>
         </div>
       )}
       {missingSongs > 0 && (

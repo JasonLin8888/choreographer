@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  ALL_STAGES, answerRequest, NeedsSignIn, ROLE_HINTS, ROLE_LABELS, shareDance, shareLink, stopSharing, updateSharing, useSync, watchRequests,
+  ALL_STAGES, answerRequest, NeedsSignIn, ROLE_HINTS, ROLE_LABELS, makePrivate, shareDance, shareLink, updateSharing, useSync, watchRequests,
   type AccessRequest, type LinkAccess, type Person,
 } from "../lib/cloud";
 import { saveSongs } from "../lib/driveSync";
@@ -17,7 +17,8 @@ import { Icon } from "./Icon";
 const INVITE_ROLES: Person["role"][] = ["co", "assistant", "dancer", "viewer"];
 
 export function ShareButton() {
-  const shared = useProject((s) => Boolean(s.project?.share));
+  // Every dance is online; it counts as shared once anyone besides the owner has access.
+  const shared = useProject((s) => Boolean(s.project?.share && (s.project.share.role !== "owner" || s.project.share.open)));
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -263,7 +264,7 @@ function OwnerSettings({ project }: { project: Project }) {
 
       <div className="share-section share-foot">
         <CopyLink id={project.id} />
-        <button className="btn btn-sm btn-ghost btn-danger" onClick={() => { if (window.confirm("Stop sharing? Everyone else loses access, and their comments stay only in your copy.")) void run(() => stopSharing(project.id)); }}>Stop sharing</button>
+        {project.share?.open && <button className="btn btn-sm btn-ghost btn-danger" onClick={() => { if (window.confirm("Stop sharing? Everyone else loses access; the dance stays in your account.")) void run(() => makePrivate(project.id)); }}>Stop sharing</button>}
       </div>
       {error && <p className="small share-error">{error}</p>}
     </>
