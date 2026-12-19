@@ -120,7 +120,7 @@ export default function MusicStage({ onNext }: { onNext: () => void }) {
                 <span className="song-icon"><Icon name="music" /></span>
                 <span className="song-name">{source.name}</span>
                 <span className="muted">{source.trimIn !== undefined || source.trimOut !== undefined ? `${formatTime(songTrim(source).trimIn)}–${formatTime(songTrim(source).trimOut)} of ${formatTime(source.duration)}` : formatTime(source.duration)}</span>
-                <span className="muted">{source.bpm} BPM{source.bpmSource === "detected" ? "" : " (check it in the cut)"}</span>
+                <span className="muted">{source.bpm} BPM{source.bpmSource === "tapped" ? " (tapped)" : source.bpmSource === "manual" ? " (check it in the cut)" : ""}</span>
                 <button className="btn btn-sm" onClick={() => setTrimming([source.id])}><Icon name="scissors" size={14} /> Trim</button>
                 <button className="icon-btn" aria-label={`Remove ${source.name}`} title="Remove" onClick={() => void remove(source.id)}><Icon name="trash" /></button>
               </li>
