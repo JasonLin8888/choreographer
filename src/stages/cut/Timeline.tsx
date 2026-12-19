@@ -1,9 +1,10 @@
 import { memo, useEffect, useRef } from "react";
 import { engine } from "../../lib/audio/engine";
 import { PEAKS_PER_SECOND } from "../../lib/audio/analysis";
-import { beatLength, beatTime, clipDuration, clipEnd, countAt, countNumber, timelineTicks } from "../../lib/counts";
+import { beatLength, beatTime, clipDuration, clipEnd, countAt, countNumber, numberTicks, timelineTicks } from "../../lib/counts";
 import type { Clip, Project, Source } from "../../lib/types";
 import { formatTime } from "../../lib/util";
+import { curvePoints } from "../../lib/audio/fades";
 
 export const PAD = 16; // space before 0:00
 export const TRACK_H = 76;
@@ -77,10 +78,41 @@ interface ClipProps {
   selected: boolean;
   dimmed: boolean;
   ready: number;
+  fades: boolean;
   onHandle: (e: React.PointerEvent, clip: Clip, kind: HandleKind) => void;
 }
 
-function ClipView({ clip, source, pps, n, selected, dimmed, ready, onHandle }: ClipProps) {
+// The fade drawn over a block: the shaded part is the volume taken away.
+function FadeShade({ clip, width, height }: { clip: Clip; width: number; height: number }) {
+  const scale = width / Math.max(0.001, clipDuration(clip));
+  const inW = clip.fadeIn * scale;
+  const outW = clip.fadeOut * scale;
+  const shift = (points: string, dx: number) => points.split(" ").map((pt) => { const [x, y] = pt.split(","); return `${(Number(x) + dx).toFixed(1)},${y}`; }).join(" ");
+  return (
+    <svg className="fades" width={width} height={height} preserveAspectRatio="none">
+      {inW > 0 && <polygon points={`0,0 ${curvePoints(clip.fadeInShape ?? "even", false, inW, height)}`} />}
+      {outW > 0 && <polygon points={`${shift(curvePoints(clip.fadeOutShape ?? "even", true, outW, height), width - outW)} ${width},0`} />}
+    </svg>
+  );
+}
+
+// A stretch of silence: a striped block. Drag its right edge to make it longer or shorter.
+function SilenceView({ clip, pps, selected, onHandle }: { clip: Clip; pps: number; selected: boolean; onHandle: ClipProps["onHandle"] }) {
+  const length = clipDuration(clip);
+  return (
+    <div
+      className={`clip clip-silence${selected ? " clip-selected" : ""}`}
+      style={{ left: PAD + clip.start * pps, top: clip.track * TRACK_H + 4, width: Math.max(6, length * pps), height: TRACK_H - 8 }}
+      onPointerDown={(e) => onHandle(e, clip, "move")}
+      title={`Silence, ${length.toFixed(1)} s`}
+    >
+      <div className="clip-label"><span className="clip-name">Silence {length.toFixed(1)} s</span></div>
+      <span className="trim trim-out" title="Drag to change how long the silence is" onPointerDown={(e) => { e.stopPropagation(); onHandle(e, clip, "trim-out"); }} />
+    </div>
+  );
+}
+
+function ClipView({ clip, source, pps, n, selected, dimmed, ready, fades, onHandle }: ClipProps) {
   const width = clipDuration(clip) * pps;
   const startsOn = onPhrase(source, clip.in, n);
   const endsOn = onPhrase(source, clip.out, n);
@@ -96,18 +128,15 @@ function ClipView({ clip, source, pps, n, selected, dimmed, ready, onHandle }: C
     >
       <Waveform sourceId={source.id} from={clip.in} to={clip.out} width={width} ready={ready} />
       <ClipBeats clip={clip} source={source} pps={pps} n={n} />
-      <svg className="fades" width={width} height={TRACK_H - 8} preserveAspectRatio="none">
-        {fadeInW > 0 && <polygon points={`0,0 ${fadeInW},0 0,${TRACK_H - 8}`} />}
-        {fadeOutW > 0 && <polygon points={`${width},0 ${width - fadeOutW},0 ${width},${TRACK_H - 8}`} />}
-      </svg>
+      <FadeShade clip={clip} width={width} height={TRACK_H - 8} />
       <div className="clip-label">
         <span className={`phrase-dot${startsOn ? " ok" : ""}`} title={startsOn ? "Starts on a count 1" : "Doesn't start on a count 1"} />
         <span className="clip-name">{source.name}</span>
         {clip.muffle && <span className="clip-tag">muffled</span>}
       </div>
       <span className={`phrase-dot phrase-dot-end${endsOn ? " ok" : ""}`} title={endsOn ? "Ends on a count 1" : "Doesn't end on a count 1"} />
-      <span className="fade-handle fade-handle-in" style={{ left: Math.max(2, fadeInW - 6) }} title="Drag to fade in" onPointerDown={(e) => { e.stopPropagation(); onHandle(e, clip, "fade-in"); }} />
-      <span className="fade-handle fade-handle-out" style={{ right: Math.max(2, fadeOutW - 6) }} title="Drag to fade out" onPointerDown={(e) => { e.stopPropagation(); onHandle(e, clip, "fade-out"); }} />
+      {fades && <span className="fade-handle fade-handle-in" style={{ left: Math.max(2, fadeInW - 6) }} title="Drag to fade in" onPointerDown={(e) => { e.stopPropagation(); onHandle(e, clip, "fade-in"); }} />}
+      {fades && <span className="fade-handle fade-handle-out" style={{ right: Math.max(2, fadeOutW - 6) }} title="Drag to fade out" onPointerDown={(e) => { e.stopPropagation(); onHandle(e, clip, "fade-out"); }} />}
       <span className="trim trim-in" title="Drag to trim the start" onPointerDown={(e) => { e.stopPropagation(); onHandle(e, clip, "trim-in"); }} />
       <span className="trim trim-out" title="Drag to trim the end" onPointerDown={(e) => { e.stopPropagation(); onHandle(e, clip, "trim-out"); }} />
     </div>
@@ -122,7 +151,7 @@ function Ruler({ project, pps, width, onPointerDown }: { project: Project; pps: 
   for (let t = 0; t <= seconds; t += step) {
     labels.push(<g key={t}><line x1={PAD + t * pps} x2={PAD + t * pps} y1={0} y2={10} /><text x={PAD + t * pps + 4} y={11}>{formatTime(t)}</text></g>);
   }
-  const ticks = timelineTicks(project, 0, timelineDuration(project));
+  const ticks = numberTicks(timelineTicks(project, 0, timelineDuration(project)));
   const n = project.countsPerPhrase;
   const beatPx = ticks.length > 1 ? (ticks[ticks.length - 1].time - ticks[0].time) / (ticks.length - 1) * pps : 99;
   return (
@@ -135,7 +164,7 @@ function Ruler({ project, pps, width, onPointerDown }: { project: Project; pps: 
           return (
             <g key={`${tick.clipId}-${tick.time}`}>
               <line x1={x} x2={x} y1={one ? 20 : 34} y2={RULER_H} className={one ? "count-one" : "count"} />
-              {one && <text x={x + 3} y={30} className="eight-label">{tick.eight > 0 ? tick.eight : ""}</text>}
+              {one && <text x={x + 3} y={30} className="eight-label">{tick.number}</text>}
               {!one && beatPx > 18 && <text x={x + 2} y={33} className="count-label">{tick.count}</text>}
             </g>
           );
@@ -159,28 +188,33 @@ interface TimelineProps {
   ghost: Ghost | null;
   position: number;
   ready: number;
+  rows: number;
+  fades: boolean;
+  insertAt: number | null; // where a silence being dragged would go
   lanesRef: React.RefObject<HTMLDivElement | null>;
   onHandle: ClipProps["onHandle"];
   onRulerDown: (e: React.PointerEvent) => void;
   onBackground: () => void;
 }
 
-export function Timeline({ project, pps, width, selectedId, movingId, ghost, position, ready, lanesRef, onHandle, onRulerDown, onBackground }: TimelineProps) {
-  const tracks = project.trackCount + (ghost && ghost.track >= project.trackCount ? 1 : 0);
+export function Timeline({ project, pps, width, selectedId, movingId, ghost, position, ready, rows, fades, insertAt, lanesRef, onHandle, onRulerDown, onBackground }: TimelineProps) {
+  const tracks = rows + (ghost && ghost.track >= rows ? 1 : 0);
   return (
     <div className="timeline" style={{ width: width + PAD * 2 }}>
       <Ruler project={project} pps={pps} width={width} onPointerDown={onRulerDown} />
       <div ref={lanesRef} className="lanes" style={{ height: tracks * TRACK_H }} onPointerDown={(e) => e.target === e.currentTarget && onBackground()}>
         {Array.from({ length: tracks }, (_, i) => <div key={i} className="lane" style={{ top: i * TRACK_H, height: TRACK_H }} />)}
         {project.clips.map((clip) => {
+          if (clip.silence) return <SilenceView key={clip.id} clip={clip} pps={pps} selected={clip.id === selectedId} onHandle={onHandle} />;
           const source = project.sources.find((s) => s.id === clip.sourceId);
-          return source ? <ClipView key={clip.id} clip={clip} source={source} pps={pps} n={project.countsPerPhrase} selected={clip.id === selectedId} dimmed={clip.id === movingId} ready={ready} onHandle={onHandle} /> : null;
+          return source ? <ClipView key={clip.id} clip={clip} source={source} pps={pps} n={project.countsPerPhrase} selected={clip.id === selectedId} dimmed={clip.id === movingId} ready={ready} fades={fades} onHandle={onHandle} /> : null;
         })}
         {ghost && (
           <div className={`ghost${ghost.valid ? "" : " ghost-invalid"}`} style={{ left: PAD + ghost.start * pps, top: ghost.track * TRACK_H + 4, width: ghost.duration * pps, height: TRACK_H - 8 }}>
             <span>{ghost.valid ? ghost.name : "No room here"}</span>
           </div>
         )}
+        {insertAt !== null && <div className="insert-marker" style={{ left: PAD + insertAt * pps - 2, height: tracks * TRACK_H }}><span>Silence here</span></div>}
       </div>
       <div className="playhead" style={{ left: PAD + position * pps, height: RULER_H + tracks * TRACK_H }}><span /></div>
     </div>

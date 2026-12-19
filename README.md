@@ -14,15 +14,12 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
 ## What works so far
 
 1. **Home:** sign in with Google, then start a new dance (it needs a name) or reopen one at the stage you left it. Dances belong to the Google account that made them, and every dance is kept online (in Firebase, private until you share it), so it opens on any computer you sign in on; each browser also keeps a copy, so it works offline. A browser lists and opens only the signed-in account's dances (dances made before accounts go to the first account that signs in, and go online then). The app's files go into a "Groovy" folder inside the linked troupe folder, or "Groovy/<dance name>" in your own Drive, with a subfolder for each page: "Music" (songs), "Music cut" (the finished cut, saved with "Save the cut to Drive"), "Record" (takes, saved as they're recorded or uploaded), "Rehearsal" and "Final edit". Light or dark mode with the switch at the top right, remembered in the browser.
-2. **Music:** upload songs (drag and drop or the Upload button), or paste a YouTube link (downloaded through `api/auth/youtube.js` for signed-in people), up to 99:59 in all. Each song's tempo and first beat are detected.
-3. **Music cut:**
-   - Click a song at the top to add it to the end of the cut, or drag it onto a track. A grey shadow shows where they'll land, and they stick back to back.
-   - Every clip shows its song's counts: a long gold line on each count 1, short lines on the other counts. The ruler shows the counts of the whole cut.
-   - Trim the ends of a clip and they snap to a count 1 (or to any beat, or off). A dot on each end turns green when that end is on a count 1.
-   - Per clip: volume, normalize, muffle, fade in/out measured in counts, split (S), delete (⌫).
-   - Per song: tempo (detected, typed, ×2/÷2, or tapped) and where count 1 is ("Count 1 is here" while playing, nudged by 10 ms).
-   - Master EQ with presets (bass boost, vocal boost, hip hop, Chinese traditional, jazz, small speaker) and master volume.
-   - Export the cut as a WAV. Undo/redo with ⌘Z / ⇧⌘Z; space plays and pauses.
+2. **Music:** upload songs (drag and drop or the Upload button), up to 99:59 in all. Each song's tempo and first beat are detected, and a trimmer opens for each new song: two handles on the whole song to keep the part you want (by ear, with ±1 s / ±0.1 s nudges and "hear the start/end"). "Trim" on a song reopens it. A fold-out explains how to get a song file from Spotify, Apple Music or YouTube, since Groovy can't take links.
+3. **Music cut**, in four steps:
+   1. **Arrange:** click a song at the top to add it after the last one (trimmed as set on the Music page), or drag it. Drag a block below the first row to overlap it (a sound effect over a song, or a crossfade); empty rows close. Drag a block's ends for small trims, snapping to nothing (the default), seconds, beats or count 1s. Split (S), remove (⌫), and volume / normalize / muffle under "More".
+   2. **Starts and ends:** per song, a fade-in and a fade-out: a length (none, 1, 2, 3, 5, 8 s or a slider) and a shape (Even, Smooth, Quick, Late). Clicking a shape plays it: a fade-out from 1 s before it starts to the end, a fade-in from the start to 1 s after it.
+   3. **Counts:** leaving step 2 asks "Do you want to check the counts?" (play with the counts, tap them myself, or skip). The ruler numbers the 8-counts straight through the cut, like Notes, and a big count shows the count playing. Tap mode: press the space bar on every count; the first press is the 1, and the tempo is fitted to the taps as you go. Fixes: tap 1 here, counts too fast/slow (half or double time), earlier/later, 8s/6s/4s, speed 0.25×–2×.
+   4. **Silence and finish:** drag "Silence" to the start, between songs or the end (everything after moves along); its length is set with chips, a slider or its right edge. The cut's length against a 3:00 or 5:00 limit. Save to Drive or download a WAV; EQ presets and master volume under "More". Undo/redo with ⌘Z / ⇧⌘Z; space plays and pauses.
 
 4. **Notes:**
    - The cut laid out as a column of 8-counts (or 6s or 4s), numbered straight through the piece, with the lyrics sung in each. It scrolls along with the music like Spotify's lyrics ("Follow music"); click any count or lyric to jump there.

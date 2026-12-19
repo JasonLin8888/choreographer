@@ -54,6 +54,7 @@ export function timelineDuration(project: Project) {
 export function activeClipAt(project: Project, time: number) {
   let best: Clip | null = null;
   for (const clip of project.clips) {
+    if (clip.silence) continue;
     if (time >= clip.start && time < clipEnd(clip) && (!best || clip.start > best.start)) best = clip;
   }
   return best;
@@ -62,8 +63,19 @@ export function activeClipAt(project: Project, time: number) {
 export interface Tick {
   time: number; // timeline seconds
   count: number; // 1..N
-  eight: number;
+  eight: number; // in the song's own counts (0 or less before its count 1)
   clipId: string;
+  number?: number; // the 8-count's number in the whole cut, counted straight through as in Notes (see numberTicks)
+}
+
+// Number the 8-counts straight through the cut, the way Notes does: every count 1 starts the next one.
+export function numberTicks(ticks: Tick[]) {
+  let number = 0;
+  for (const tick of ticks) {
+    if (tick.count === 1) number++;
+    tick.number = Math.max(1, number);
+  }
+  return ticks;
 }
 
 // Every beat on the timeline between two times, from the clip in charge at each beat.

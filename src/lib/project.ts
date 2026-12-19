@@ -96,6 +96,20 @@ export async function removeSource(project: Project, sourceId: string): Promise<
   return { ...project, sources: project.sources.filter((s) => s.id !== sourceId), clips: project.clips.filter((c) => c.sourceId !== sourceId), notes: project.notes.filter((n) => n.sourceId !== sourceId), formations: project.formations.filter((f) => f.sourceId !== sourceId) };
 }
 
+// A song placed on the timeline, trimmed to the part picked on the Music page.
 export function makeClip(source: Source, track: number, start: number): Clip {
-  return { id: uid("c_"), sourceId: source.id, track, start, in: 0, out: source.duration, gainDb: 0, normalize: false, muffle: false, fadeIn: 0, fadeOut: 0 };
+  const { trimIn, trimOut } = songTrim(source);
+  return { id: uid("c_"), sourceId: source.id, track, start, in: trimIn, out: trimOut, gainDb: 0, normalize: false, muffle: false, fadeIn: 0, fadeOut: 0 };
+}
+
+export function songTrim(source: Source) {
+  const trimIn = Math.max(0, Math.min(source.trimIn ?? 0, source.duration - 0.5));
+  const trimOut = Math.max(trimIn + 0.5, Math.min(source.trimOut ?? source.duration, source.duration));
+  return { trimIn, trimOut };
+}
+
+export const SILENCE = "silence";
+
+export function makeSilence(start: number, length: number): Clip {
+  return { id: uid("c_"), sourceId: SILENCE, silence: true, track: 0, start, in: 0, out: length, gainDb: 0, normalize: false, muffle: false, fadeIn: 0, fadeOut: 0 };
 }

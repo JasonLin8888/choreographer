@@ -5,6 +5,7 @@ import { dbToGain } from "../util";
 import { computePeaks } from "./analysis";
 import { normalizeGainDb } from "./analysis";
 import { createEqChain } from "./eq";
+import { fadeInLevel, fadeOutLevel } from "./fades";
 
 // Plays the music cut: every clip on the timeline, with its gain, fades, and muffle, through the master EQ. The same
 // graph renders offline to make the exported file, so what you hear is what you export.
@@ -36,16 +37,24 @@ function scheduleClips(ctx: BaseAudioContext, project: Project, buffers: Map<str
     const fadeOut = Math.min(clip.fadeOut, duration - fadeIn);
     const level = (t: number) => {
       let g = base;
-      if (fadeIn > 0 && t < fadeIn) g *= t / fadeIn;
-      if (fadeOut > 0 && t > duration - fadeOut) g *= Math.max(0, (duration - t) / fadeOut);
+      if (fadeIn > 0 && t < fadeIn) g *= fadeInLevel(clip.fadeInShape, t / fadeIn);
+      if (fadeOut > 0 && t > duration - fadeOut) g *= fadeOutLevel(clip.fadeOutShape, (t - (duration - fadeOut)) / fadeOut);
       return g;
     };
-    gain.gain.setValueAtTime(level(into), at);
-    if (fadeIn > 0 && into < fadeIn) gain.gain.linearRampToValueAtTime(base, at + (fadeIn - into));
+    gain.gain.value = level(into);
+    // Each fade is drawn as a curve of volumes, so it can take any shape.
+    const curve = (from: number, to: number, startAt: number) => {
+      const length = to - from;
+      if (length <= 0.005) return;
+      const steps = Math.max(2, Math.ceil(length * 60));
+      const values = new Float32Array(steps);
+      for (let i = 0; i < steps; i++) values[i] = level(from + (length * i) / (steps - 1));
+      gain.gain.setValueCurveAtTime(values, startAt, length);
+    };
+    if (fadeIn > 0 && into < fadeIn) curve(into, fadeIn - 0.001, at);
     if (fadeOut > 0) {
-      const fadeStart = duration - fadeOut;
-      if (into < fadeStart) gain.gain.setValueAtTime(base, at + (fadeStart - into));
-      gain.gain.linearRampToValueAtTime(0, at + remaining);
+      const from = Math.max(into, duration - fadeOut);
+      curve(from, duration, at + (from - into));
     }
 
     let last: AudioNode = gain;
@@ -132,6 +141,12 @@ class Engine {
     return pending;
   }
 
+  // How long after the app plays a sound it comes out of the speakers, in seconds (for tapping along).
+  latency() {
+    const ctx = this.ctx;
+    return ctx ? (ctx.baseLatency || 0) + (ctx.outputLatency || 0) : 0;
+  }
+
   position() {
     if (this.playing && this.rate !== 1 && this.media) return this.media.currentTime;
     if (!this.playing || !this.ctx) return this.paused;
@@ -147,9 +162,11 @@ class Engine {
     }
   }
 
-  play(project: Project, from = this.position()) {
+  // Play the cut from a time, stopping at `until` (the end of the cut when left out).
+  play(project: Project, from = this.position(), until?: number) {
+    this.stopSolo();
     if (this.rate !== 1) {
-      void this.playSlowed(project, from);
+      void this.playSlowed(project, from, until);
       return;
     }
     const ctx = this.context();
@@ -166,7 +183,7 @@ class Engine {
     this.nodes = scheduleClips(ctx, project, this.buffers, this.eq.input, from, when);
     this.startedAt = when;
     this.startPos = from;
-    this.endsAt = duration;
+    this.endsAt = Math.min(duration, until ?? duration);
     this.playing = true;
     this.emit();
     this.watchEnd();
@@ -253,7 +270,7 @@ class Engine {
     }
   }
 
-  private async playSlowed(project: Project, from: number) {
+  private async playSlowed(project: Project, from: number, until?: number) {
     this.stopNodes();
     const duration = timelineDuration(project);
     if (from >= duration - 0.01) from = 0;
@@ -261,7 +278,7 @@ class Engine {
     if (this.rate === 1) return; // switched back while preparing
     media.playbackRate = this.rate;
     media.currentTime = from;
-    this.endsAt = duration;
+    this.endsAt = Math.min(duration, until ?? duration);
     try {
       await media.play();
     } catch {
@@ -298,6 +315,48 @@ class Engine {
     this.nodes = [];
     this.eq?.output.disconnect();
     this.master?.disconnect();
+  }
+
+  // One song on its own (for the trimmer on the Music page), from one song time to another. Stops the cut.
+  private solo: { node: AudioBufferSourceNode; startedAt: number; from: number; to: number } | null = null;
+
+  async playSource(source: Source, from: number, to: number) {
+    if (this.playing) this.pause();
+    this.stopSolo();
+    const buffer = await this.load(source);
+    if (!buffer || to - from < 0.05) return;
+    const ctx = this.context();
+    void ctx.resume();
+    const node = ctx.createBufferSource();
+    node.buffer = buffer;
+    node.connect(ctx.destination);
+    const when = ctx.currentTime + 0.03;
+    node.start(when, from, to - from);
+    const solo = { node, startedAt: when, from, to };
+    node.onended = () => {
+      if (this.solo === solo) this.stopSolo();
+    };
+    this.solo = solo;
+    this.emit();
+  }
+
+  // Where the song playing on its own is, in song seconds, or null.
+  soloPosition() {
+    if (!this.solo || !this.ctx) return null;
+    return Math.min(this.solo.to, this.solo.from + Math.max(0, this.ctx.currentTime - this.solo.startedAt));
+  }
+
+  stopSolo() {
+    if (!this.solo) return;
+    const { node } = this.solo;
+    this.solo = null;
+    try {
+      node.stop();
+    } catch {
+      // already stopped
+    }
+    node.disconnect();
+    this.emit();
   }
 
   // The whole cut, mixed down, at 44.1 kHz stereo.

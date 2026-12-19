@@ -24,7 +24,10 @@ export interface Source {
   bpm: number;
   // The time (in the song) of a count 1. Every beat is count1 + k * 60 / bpm, for any whole k.
   count1: number;
-  bpmSource: "detected" | "manual";
+  bpmSource: "detected" | "manual" | "tapped";
+  // The part of the song to use, set in the trimmer on the Music page. A song added to the cut starts out trimmed to it.
+  trimIn?: number;
+  trimOut?: number;
   driveId?: string; // the song file saved in the dance's Drive folder
   rmsDb: number; // loudness, for normalizing
   peakDb: number;
@@ -62,7 +65,12 @@ export interface Note {
   suggestedBy?: string; // a suggestion from an assistant choreographer (their email), waiting for the owner to approve
 }
 
-// A piece of a song placed on the timeline.
+// How a fade changes the volume. even: a steady rate. smooth: gentle at both ends (an S-curve). quick: most of the
+// change right away. late: most of the change at the end.
+export type FadeShape = "even" | "smooth" | "quick" | "late";
+
+// A piece of a song placed on the timeline, or a stretch of silence (silence: true, sourceId "silence", in 0, out its
+// length).
 export interface Clip {
   id: string;
   sourceId: string;
@@ -75,6 +83,9 @@ export interface Clip {
   muffle: boolean;
   fadeIn: number; // seconds
   fadeOut: number; // seconds
+  fadeInShape?: FadeShape; // even when missing
+  fadeOutShape?: FadeShape;
+  silence?: boolean;
 }
 
 export interface EqSettings {
@@ -92,6 +103,8 @@ export interface Project {
   sources: Source[];
   clips: Clip[];
   trackCount: number;
+  cutLimit?: number; // seconds the cut should fit in (3 or 5 minutes); 180 when missing
+  countsChecked?: boolean; // the choreographer has answered "Do you want to check the counts?"
   eq: EqSettings;
   masterGainDb: number;
   notes: Note[];
