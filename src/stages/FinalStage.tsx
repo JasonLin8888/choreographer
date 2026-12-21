@@ -139,6 +139,13 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
         if (!current.duration) commit((p) => ({ ...p, takes: p.takes.map((t) => (t.id === take.id ? { ...t, duration: length } : t)) }));
         if (useProject.getState().project!.clips.length) void lineUp({ ...current, duration: length }, file);
       }
+      // Drive doesn't always know a video's length before it's downloaded, so its edit may have started as one
+      // empty part (the whole video "cut out", nothing to play). Once the length is known, the edit keeps all of it.
+      const known = useProject.getState().project!;
+      const length = known.takes.find((t) => t.id === take.id)?.duration ?? 0;
+      if (editor && length > 0 && known.edit?.takeId === take.id && editedLength(known.edit.segments) < 0.05) {
+        commit((p) => (p.edit?.takeId === take.id ? { ...p, edit: { ...p.edit, segments: [{ id: p.edit.segments[0]?.id ?? `g_${Date.now()}`, in: 0, out: length }] } } : p));
+      }
       try {
         const sound = await decodeVideoAudio(file, engine.context());
         if (!cancelled) {
