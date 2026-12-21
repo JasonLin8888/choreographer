@@ -17,7 +17,7 @@ import "./assistant.css";
 // moment it's about (the 8-count at the playhead, or a few), quick questions or your own, and the ideas that come
 // back as cards. Sourced ideas show their library entry's history and credit; the rest are marked as Groovy's idea.
 
-export const WHAT_IT_SEES = "Your question, this part's music and lyrics, its notes, and the formation go to Claude (an AI, from Anthropic). On Record, a few still frames of the take and its body tracking go too. Nothing else from the dance is sent.";
+export const WHAT_IT_SEES = "Your question, this part's music and lyrics, its notes, and the formation go to Claude (an AI) through Harvard's HUIT. On Record, a few still frames of the take and its body tracking go too. Nothing else from the dance is sent.";
 
 interface Props {
   task: Task;

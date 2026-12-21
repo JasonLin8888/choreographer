@@ -1,19 +1,18 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { betaJSONSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/beta/json-schema";
 import { json } from "./_lib/google.js";
 import { bearer, verifyIdToken } from "./_lib/idtoken.js";
 
-// Groovy's assistant choreographer: Claude Opus 5.5 through the Claude API (Anthropic's SDK). The page sends
+// Groovy's assistant choreographer: Claude through Harvard HUIT's Bedrock endpoint (the Converse API). The page sends
 // a question and a compact description of the moment in the dance (music, lyrics, notes, formation, and a few library
 // entries it may cite); this asks Claude and hands back ideas as JSON. The key stays here: it's read from the server's
 // environment and never sent to the page.
 //
 // Server settings (in .env.local for development, Vercel's Environment Variables when hosted):
-// ANTHROPIC_API_KEY      the Claude API key (from the Claude Console; never prefixed with VITE_)
-// ANTHROPIC_MODEL        optional; defaults to claude-opus-5-5
+// HUIT_BEDROCK_BASE_URL  the HUIT Bedrock endpoint
+// HUIT_BEDROCK_MODEL     the model id (a Claude model)
+// HUIT_BEDROCK_API_KEY   the key (or HUIT_API_KEY)
 // VITE_GOOGLE_CLIENT_ID  to check the asker's Google ID token
 //
-// Only signed-in Groovy users may ask (so this isn't an open door to the key), a few times a minute.
+// Only signed-in Groovy users may ask (so this isn't an open door to the class key), a few times a minute.
 
 const TASKS = new Set(["ideas", "record", "blocking", "reply"]);
 const MAX_IMAGES = 3;
@@ -63,32 +62,43 @@ Credit and history (important: AADT puts understanding history and culture at th
 
 Safety: don't suggest flips, drops, lifts, inversions or knee-heavy floorwork without a short safety note (warm up, mats, spotters, learn it from someone trained) in howTo.
 
-Answer in the JSON shape given. "text" is a one- or two-sentence answer; suggestions are 2-4 distinct ideas (for a reply to a comment: "text" is the reply, written to the person, 1-3 sentences, and 0-2 suggestions).`;
+Always answer by calling submit_suggestions. "text" is a one- or two-sentence answer; suggestions are 2-4 distinct ideas (for a reply to a comment: "text" is the reply, written to the person, 1-3 sentences, and 0-2 suggestions).`;
 
-// The answer's shape. Claude Opus 5.5 doesn't take a forced tool call, so this is a structured output: the API makes
-// Claude's reply match this JSON schema.
-const SUGGESTION = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    title: { type: "string", description: "A few words." },
-    what: { type: "string", description: "The idea, concretely (counts, body parts, levels, who)." },
-    why: { type: "string", description: "Why it fits this music, lyric or moment." },
-    howTo: { type: "string", description: "How to do or teach it, with any safety note." },
-    part: { type: "string", description: "Who does it, if not everyone: a group's or dancer's name, or a ripple order. Empty for everyone." },
-    libraryIds: { type: "array", items: { type: "string" }, description: "Ids of the library entries this draws on (empty for your own idea)." },
-    sourced: { type: "boolean", description: "true only when it draws on library entries." },
-  },
-  required: ["title", "what", "why", "howTo", "part", "libraryIds", "sourced"],
-};
-const ANSWER = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    text: { type: "string", description: "A short answer, or the reply to a comment." },
-    suggestions: { type: "array", items: SUGGESTION },
-  },
-  required: ["text", "suggestions"],
+const TOOL = {
+  tools: [
+    {
+      toolSpec: {
+        name: "submit_suggestions",
+        description: "Give the answer and the choreography ideas.",
+        inputSchema: {
+          json: {
+            type: "object",
+            properties: {
+              text: { type: "string", description: "A short answer, or the reply to a comment." },
+              suggestions: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    title: { type: "string", description: "A few words." },
+                    what: { type: "string", description: "The idea, concretely (counts, body parts, levels, who)." },
+                    why: { type: "string", description: "Why it fits this music, lyric or moment." },
+                    howTo: { type: "string", description: "How to do or teach it, with any safety note." },
+                    part: { type: "string", description: "Who does it, if not everyone: a group's or dancer's name, or a ripple order." },
+                    libraryIds: { type: "array", items: { type: "string" }, description: "Ids of the library entries this draws on (empty for your own idea)." },
+                    sourced: { type: "boolean", description: "true only when it draws on library entries." },
+                  },
+                  required: ["title", "what", "why", "howTo", "libraryIds", "sourced"],
+                },
+              },
+            },
+            required: ["text", "suggestions"],
+          },
+        },
+      },
+    },
+  ],
+  toolChoice: { tool: { name: "submit_suggestions" } },
 };
 
 const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -107,12 +117,11 @@ function cleanImages(list) {
   return list.slice(0, MAX_IMAGES).filter((img) => typeof img?.data === "string" && img.data.length <= MAX_IMAGE_BYTES && /^[A-Za-z0-9+/=]+$/.test(img.data)).map((img) => ({ data: img.data, label: str(img.label, 120) }));
 }
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
-let client;
-
 export async function POST(request) {
-  if (!process.env.ANTHROPIC_API_KEY) return json({ error: "Groovy's assistant isn't set up on this server yet (it needs ANTHROPIC_API_KEY)." }, 503);
-  client ??= new Anthropic({ timeout: 55_000, maxRetries: 1 });
+  const base = (process.env.HUIT_BEDROCK_BASE_URL ?? "").replace(/\/+$/, "");
+  const model = process.env.HUIT_BEDROCK_MODEL ?? "";
+  const key = process.env.HUIT_BEDROCK_API_KEY || process.env.HUIT_API_KEY || "";
+  if (!base || !model || !key) return json({ error: "Groovy's assistant isn't set up on this server yet (it needs the HUIT Bedrock settings)." }, 503);
 
   const user = await whoIsAsking(request);
   if (!user) return json({ error: "Sign in with Google (the Drive button at the top) to ask Groovy." }, 401);
@@ -139,32 +148,41 @@ export async function POST(request) {
   ].filter(Boolean).join("\n\n");
 
   const content = [
-    ...images.map((img) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: img.data } })),
-    { type: "text", text: prompt },
+    ...images.map((img) => ({ image: { format: "jpeg", source: { bytes: img.data } } })),
+    { text: prompt },
   ];
 
   let res;
   try {
-    res = await client.beta.messages.parse({
-      model: MODEL,
-      max_tokens: 8000,
-      system: SYSTEM,
-      messages: [{ role: "user", content }],
-      output_config: { effort: "medium", format: betaJSONSchemaOutputFormat(ANSWER) },
-      // If a safety check declines a harmless dance question, the API retries it on its recommended fallback model.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+    res = await fetch(`${base}/v2/model/${encodeURIComponent(model)}/converse`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-api-key": key },
+      body: JSON.stringify({
+        system: [{ text: SYSTEM }],
+        messages: [{ role: "user", content }],
+        inferenceConfig: { maxTokens: 1800, temperature: 0.8 },
+        toolConfig: TOOL,
+      }),
+      signal: AbortSignal.timeout(55_000),
     });
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return json({ error: "Claude is busy right now. Wait a minute and ask again." }, 429);
-    if (e instanceof Anthropic.APIConnectionTimeoutError) return json({ error: "Claude took too long to answer. Try again." }, 502);
-    if (e instanceof Anthropic.AuthenticationError) return json({ error: "The server's Claude key isn't working." }, 502);
-    if (e instanceof Anthropic.APIError) return json({ error: `Claude said ${e.status ?? "an error"}.` }, 502);
-    return json({ error: "Couldn't reach Claude." }, 502);
+    return json({ error: e?.name === "TimeoutError" ? "Claude took too long to answer. Try again." : "Couldn't reach Claude." }, 502);
   }
-  if (res.stop_reason === "refusal") return json({ error: "Claude couldn't help with that one. Try asking it another way." }, 422);
-  if (res.stop_reason === "max_tokens") return json({ error: "Claude's answer ran too long. Try a narrower question." }, 502);
-  const input = res.parsed_output ?? { text: "", suggestions: [] };
+  if (!res.ok) {
+    const detail = (await res.text().catch(() => "")).slice(0, 200).replace(key, "…");
+    return json({ error: `Claude (through HUIT) said ${res.status}.${detail ? ` ${detail}` : ""}` }, 502);
+  }
+  const out = await res.json().catch(() => null);
+  const parts = out?.output?.message?.content ?? [];
+  let input = parts.find((p) => p.toolUse)?.toolUse?.input;
+  if (!input) {
+    const text = parts.map((p) => p.text ?? "").join("");
+    try {
+      input = JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] ?? "");
+    } catch {
+      input = { text, suggestions: [] };
+    }
+  }
 
   // Sources come only from the library entries the page sent, never from the model.
   const byId = new Map(library.map((e) => [e.id, e]));
@@ -184,5 +202,5 @@ export async function POST(request) {
     };
   }).filter((s) => s.title || s.what);
 
-  return json({ text: str(input?.text, 2000), suggestions, usage: { input: res.usage.input_tokens, output: res.usage.output_tokens } });
+  return json({ text: str(input?.text, 2000), suggestions, usage: out?.usage ? { input: out.usage.inputTokens, output: out.usage.outputTokens } : undefined });
 }
