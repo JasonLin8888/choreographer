@@ -14,6 +14,7 @@
     "@ffmpeg/ffmpeg": "0.12.15",
     "@ffmpeg/util": "0.12.2",
     "@huggingface/transformers": "^4.3.2",
+    "@mediapipe/tasks-vision": "1.5.0",
     "firebase": "^13.5.1",
     "idb-keyval": "^6.3.0",
     "kuromoji": "^0.1.2",
