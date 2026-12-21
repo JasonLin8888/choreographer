@@ -40,18 +40,23 @@ type Mode =
   | { kind: "tap"; next: number; warning: string | null; done: number }
   | { kind: "lineup"; line: number; warning: string | null; moved: number | null };
 
-// Paired nudges: the smaller steps next to each other, the bigger ones next to each other.
+// Moving all of a song's lyrics (and the karaoke with them), in paired steps: earlier next to later, by size. Labeled
+// as what happens to the lyrics, since "earlier" alone didn't say what moves (Jason found it confusing).
 export function OffsetNudges({ sourceId, compact }: { sourceId: string; compact?: boolean }) {
   return (
-    <div className="nudge-pairs" role="group" aria-label="Move the lyrics earlier or later">
-      <span className="nudge-pair">
-        <button className="btn btn-sm" title="Show the lyrics 1 second earlier" onClick={() => shiftLyrics(sourceId, -1)}>−1 s</button>
-        <button className="btn btn-sm" title="Show the lyrics 1 second later" onClick={() => shiftLyrics(sourceId, 1)}>+1 s</button>
-      </span>
-      <span className="nudge-pair">
-        <button className="btn btn-sm" title="Show the lyrics 0.1 seconds earlier" onClick={() => shiftLyrics(sourceId, -0.1)}>{compact ? "−0.1 s" : "Earlier −0.1 s"}</button>
-        <button className="btn btn-sm" title="Show the lyrics 0.1 seconds later" onClick={() => shiftLyrics(sourceId, 0.1)}>{compact ? "+0.1 s" : "Later +0.1 s"}</button>
-      </span>
+    <div className="offset-nudges" role="group" aria-label="Move the lyrics and karaoke earlier or later">
+      <span className="offset-nudges-label">Move the lyrics{compact ? "" : " and karaoke"}</span>
+      <div className="nudge-pairs">
+        <span className="nudge-pair">
+          <button className="btn btn-sm" title="The words light up 1 second sooner" onClick={() => shiftLyrics(sourceId, -1)}>1 s earlier</button>
+          <button className="btn btn-sm" title="The words light up 1 second later" onClick={() => shiftLyrics(sourceId, 1)}>1 s later</button>
+        </span>
+        <span className="nudge-pair">
+          <button className="btn btn-sm" title="The words light up 0.1 seconds sooner" onClick={() => shiftLyrics(sourceId, -0.1)}>0.1 s earlier</button>
+          <button className="btn btn-sm" title="The words light up 0.1 seconds later" onClick={() => shiftLyrics(sourceId, 0.1)}>0.1 s later</button>
+        </span>
+      </div>
+      {!compact && <span className="hint">Words light up after they're sung? Move them earlier.</span>}
     </div>
   );
 }

@@ -92,3 +92,8 @@
 /* "The lyrics suggest the 8-counts start here" (PhraseSuggestion.tsx). */
 .phrase-suggestion { display: grid; gap: 6px; margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--ink); }
 .phrase-suggestion p { margin: 0; }
+
+/* Moving a song's lyrics earlier or later: a label above the paired buttons. */
+.offset-nudges { display: grid; gap: 4px; }
+.offset-nudges-label { font-size: 12.5px; font-weight: 600; }
+.lyrics-check-bar .offset-nudges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
