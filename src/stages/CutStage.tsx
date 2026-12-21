@@ -391,6 +391,9 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
   }, [project.clips, project.sources]);
 
   const hasSongs = project.clips.some((c) => !c.silence);
+  // Lit only when every song really is faded in and out over 3 s, Smooth (it stops being lit as soon as one changes).
+  const songClips = project.clips.filter((c) => !c.silence);
+  const allFaded = songClips.length > 0 && songClips.every((c) => Math.abs(c.fadeIn - Math.min(3, (c.out - c.in) / 2)) < 1e-6 && Math.abs(c.fadeOut - Math.min(3, (c.out - c.in) / 2)) < 1e-6 && c.fadeInShape === "smooth" && c.fadeOutShape === "smooth" && !c.fadeInFrom && !c.fadeOutTo);
   const dragName = drag?.kind === "bin" && Math.hypot(drag.x - drag.fromX, drag.y - drag.fromY) >= 5 ? (drag.item.silence ? "Silence" : project.sources.find((s) => s.id === drag.item.sourceId)?.name) : null;
   return (
     <main className={`stage cut-stage cut-step-${step}${drag ? " is-dragging" : ""}`}>
@@ -431,7 +434,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
               <button className="btn btn-sm" disabled={!hasSongs} onClick={() => commit((p) => lineUp(p, 0))} title="Put the clips on the first row back to back, in order">Line up end to end</button>
               <button className="btn btn-sm" disabled={!hasSongs} onClick={() => commit((p) => lineUp(p, 1))} title="Line them up with 1 second between each">1 s gaps</button>
               <button className="btn btn-sm" disabled={!hasSongs} onClick={() => commit((p) => lineUp(p, 3))} title="Line them up with 3 seconds between each">3 s gaps</button>
-              <button className="btn btn-sm btn-accent" disabled={!hasSongs} onClick={() => commit((p) => fadeEverySong(p, 3, "smooth"))} title="Every song fades in and out over 3 seconds, Smooth. Change any of them after.">Fade every song (3 s, smooth)</button>
+              <button className={`btn btn-sm${allFaded ? " btn-accent" : ""}`} aria-pressed={allFaded} disabled={!hasSongs} onClick={() => commit((p) => fadeEverySong(p, 3, "smooth"))} title="Every song fades in and out over 3 seconds, Smooth. Change any of them after.">Fade every song (3 s, smooth)</button>
             </span>
           </>
         )}

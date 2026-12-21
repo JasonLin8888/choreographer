@@ -858,8 +858,8 @@ video { dynamic-range-limit: standard; filter: contrast(1.001); }
 /* Getting song files (Music page) */
 .get-songs { margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; }
 .get-songs-toggle { width: 100%; display: flex; align-items: center; gap: 8px; padding: 12px 14px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-.get-songs-toggle::after { content: "▾"; margin-left: auto; color: var(--muted); transition: transform .15s; }
-.get-songs-toggle[aria-expanded="true"]::after { transform: rotate(180deg); }
+.get-songs-toggle::after { content: ""; flex: none; margin-left: auto; width: 9px; height: 9px; border-right: 2.5px solid var(--ink-2, var(--ink)); border-bottom: 2.5px solid var(--ink-2, var(--ink)); transform: translateY(-3px) rotate(45deg); transition: transform .15s; }
+.get-songs-toggle[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
 .get-songs-body { padding: 0 16px 14px; line-height: 1.5; }
 .get-songs-body p { margin: 0 0 8px; }
 .get-songs-body ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
