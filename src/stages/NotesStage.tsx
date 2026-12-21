@@ -23,8 +23,17 @@ import { partFill } from "../lib/wordTiming";
 import "./notes/notes.css";
 import { DraftCard, NoteCard } from "./notes/NoteCard";
 import { Info } from "../components/Info";
+import { AskGroovy, WHAT_IT_SEES } from "../components/AskGroovy";
+
+const NOTES_PROMPTS = ["Ideas for this 8-count", "Change levels / add floorwork", "More intricate hands", "A ripple here?", "Match the lyrics"];
 import { startTour } from "../components/Tour";
 import { useTour } from "../lib/tour";
+import { lanes, partHas, partOf, placeRipples, type PlacedRipple } from "../lib/parts";
+import { RippleCard } from "./notes/RippleCard";
+import { RippleMaker } from "./notes/RippleMaker";
+import type { Part, Ripple } from "../lib/types";
+import { MOMENTS_INFO, MomentChips, useMusicIdeas, useMusicMap } from "../components/Moments";
+import type { EightInfo } from "../lib/musicMap";
 
 // Stage 3: notes for building the choreography. The music cut is laid out as a column of 8-counts with the lyrics sung
 // in each, scrolling along with the music like Spotify's lyrics. Notes pinned to a count go in the left margin, notes
@@ -32,6 +41,7 @@ import { useTour } from "../lib/tour";
 // like karaoke, and songs in Korean, Japanese or Chinese can show a romanized line and a pasted translation under each.
 
 const NO_NOTES: PlacedNote[] = [];
+const NO_RIPPLES: PlacedRipple[] = [];
 
 // What each lyric line shows: the words as sung, a romanized line, a translation (any of them).
 interface LyricView {
@@ -183,21 +193,27 @@ interface RowProps {
   view: LyricView;
   extras: Map<string, LineExtras>;
   tourLine: string | null; // the first lyric line, which the tutorial points at (its pencil shows while it does)
+  ripples: PlacedRipple[];
+  me: string | null; // the dancer this person is, in a shared dance
+  tourRipple: boolean; // the 8-count whose ripple button the tutorial points at
+  moment?: EightInfo; // ideas from the music for this 8-count (when shown)
 }
 
 interface RowActions {
   editLine: (line: EditingLine | null) => void;
   seek: (time: number) => void;
   addNote: (on: Note["on"], time: number) => void;
-  saveDraft: (text: string) => void;
+  saveDraft: (text: string, part?: Part | null) => void;
   cancelDraft: () => void;
   edit: (id: string | null) => void;
-  saveEdit: (id: string, text: string) => void;
+  saveEdit: (id: string, text: string, part?: Part | null) => void;
+  ripple: (block: Block, placed?: PlacedRipple) => void;
+  removeRipple: (id: string) => void;
   remove: (id: string) => void;
   approve: (id: string) => void;
 }
 
-const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow, nowTime, notes, draft, editingId, author, showSong, actions, karaoke, editingLine, view, extras, tourLine }: RowProps) {
+const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow, nowTime, notes, draft, editingId, author, showSong, actions, karaoke, editingLine, view, extras, tourLine, ripples, me, tourRipple, moment }: RowProps) {
   const n = project.countsPerPhrase;
   const nowBeat = nowTime === null ? -1 : block.beats.reduce((found, beat, i) => (beat.time <= nowTime + 0.03 ? i : found), -1);
   const source = project.sources.find((s) => s.id === block.clip.sourceId);
@@ -223,18 +239,31 @@ const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow,
       onSeek={() => actions.seek(p.time)}
       onEdit={() => actions.edit(p.note.id)}
       onDelete={() => actions.remove(p.note.id)}
-      onSave={(text) => actions.saveEdit(p.note.id, text)}
+      onSave={(text, part) => actions.saveEdit(p.note.id, text, part)}
       onCancel={() => actions.edit(null)}
+      cast={powers.edit && project.dancers.length ? project : undefined}
     />
     );
   };
   const draftCard = (on: Note["on"]) =>
-    draft?.on === on && <DraftCard suggest={powers.suggest} author={author} on={on} anchor={anchorText(project, block, on, draft.sourceId, draft.songTime, draftLine)} onSave={actions.saveDraft} onCancel={actions.cancelDraft} />;
+    draft?.on === on && <DraftCard key={`${draft.sourceId}:${draft.songTime}`} suggest={powers.suggest} author={author} on={on} anchor={anchorText(project, block, on, draft.sourceId, draft.songTime, draftLine)} onSave={actions.saveDraft} onCancel={actions.cancelDraft} cast={project.dancers.length ? project : undefined} />;
+  // Notes on counts go in lanes by part (everyone, then each group or set of dancers), with the 8-count's ripples.
+  const countNotes = notes.filter((p) => p.note.on === "count");
+  const countLanes = lanes(countNotes, (p) => p.note, project);
+  const plain = !ripples.length && countLanes.every((l) => !l.part);
 
   return (
     <section className={`script-row${isNow ? " is-now" : ""}`} data-block={block.key}>
       <div className="note-col note-col-count">
-        {notes.filter((p) => p.note.on === "count").map(card)}
+        {plain ? countNotes.map(card) : countLanes.map((lane) => (
+          <div key={lane.key} className="part-lane" style={{ "--part": lane.color } as React.CSSProperties}>
+            <span className="part-lane-label">{lane.label}</span>
+            {lane.items.map(card)}
+          </div>
+        ))}
+        {ripples.map((r) => (
+          <RippleCard key={`${r.ripple.id}:${r.time}`} ripple={r.ripple} project={project} repeat={r.repeat} me={me} active={nowTime !== null && nowTime >= r.time - 0.1 && nowTime < r.time + (r.ripple.dancerIds.length * r.ripple.gapBeats + 1) * (block.beats.length > 1 ? block.beats[1].time - block.beats[0].time : 0.5)} canChange={powers.edit} onSeek={() => actions.seek(r.time)} onEdit={() => actions.ripple(block, r)} onDelete={() => actions.removeRipple(r.ripple.id)} />
+        ))}
         {draftCard("count")}
       </div>
 
@@ -242,8 +271,12 @@ const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow,
         {showSong && source && <p className="block-song"><Icon name="music" size={13} /> {source.name}</p>}
         <header className="block-head">
           <span className="block-label">{blockLabel(block, n)}</span>
-          <button className="block-time" onClick={() => actions.seek(block.start)}>{formatTime(block.start)}</button>
+          <span className="block-head-end">
+            {powers.edit && project.dancers.length > 1 && block.beats.length > 0 && <button className="block-ripple" data-tour={tourRipple ? "notes-ripple" : undefined} title="Make a ripple: one move passed down a line of dancers" onClick={() => actions.ripple(block)}><Icon name="follow" size={13} /> Ripple</button>}
+            <button className="block-time" onClick={() => actions.seek(block.start)}>{formatTime(block.start)}</button>
+          </span>
         </header>
+        {moment && <MomentChips info={moment} />}
         <div className="counts" data-tour="notes-counts" style={{ gridTemplateColumns: `repeat(${Math.max(n, block.beats.length)}, 1fr)` }}>
           {block.beats.map((beat, i) => (
             <button
@@ -348,6 +381,9 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
   const powersRef = useRef(powers);
   powersRef.current = powers;
   const blocks = useMemo(() => buildScript(project), [project.clips, project.sources, project.countsPerPhrase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ideasOn = useMusicIdeas((s) => s.on);
+  const musicMap = useMusicMap(project, ideasOn);
+  const moments = useMemo(() => new Map((musicMap ?? []).map((m) => [m.key, m] as const)), [musicMap]);
   // Notes can tag dancers, groups and everyone (@Name). A dancer can show only the notes about them.
   const tags = useMemo(() => taggables(project), [project.dancers, project.groups]); // eslint-disable-line react-hooks/exhaustive-deps
   const [myDancer] = useMyDancer();
@@ -356,9 +392,23 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
   // Suggested notes show in place too, marked as suggestions.
   const { placed, outside } = useMemo(() => {
     let notes = project.suggestions?.length ? [...project.notes, ...project.suggestions] : project.notes;
-    if (onlyMine) notes = notes.filter((n) => isAbout(taggedIds(n.text, tags), onlyMine, project.groups));
+    if (onlyMine) notes = notes.filter((n) => {
+      const part = partOf(n, project);
+      return part ? partHas(part, onlyMine, project) : isAbout(taggedIds(n.text, tags), onlyMine, project.groups);
+    });
     return placeNotes(notes === project.notes ? project : { ...project, notes }, blocks);
   }, [project, blocks, onlyMine, tags]);
+  const ripplesPlaced = useMemo(() => {
+    const all = placeRipples(project, blocks);
+    return onlyMine ? { placed: all.placed.filter((r) => r.ripple.dancerIds.includes(onlyMine)), outside: all.outside } : all;
+  }, [project, blocks, onlyMine]);
+  const ripplesByBlock = useMemo(() => {
+    const map = new Map<string, PlacedRipple[]>();
+    for (const r of ripplesPlaced.placed) map.set(r.blockKey, [...(map.get(r.blockKey) ?? []), r]);
+    return map;
+  }, [ripplesPlaced]);
+  const tourRippleBlock = blocks.find((b) => b.number !== null)?.key;
+  const [rippleFor, setRippleFor] = useState<{ block: Block; placed?: PlacedRipple } | null>(null);
   const waiting = project.suggestions?.length ?? 0;
   const notesByBlock = useMemo(() => {
     const map = new Map<string, PlacedNote[]>();
@@ -479,11 +529,13 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
     editLine: (line) => { if (line) setDraft(null); setEditingLine(line); },
     seek,
     addNote,
-    saveDraft: (text) => {
+    ripple: (block, placed) => { setDraft(null); setRippleFor({ block, placed }); },
+    removeRipple: (id) => commit((p) => ({ ...p, ripples: (p.ripples ?? []).filter((r) => r.id !== id) })),
+    saveDraft: (text, part) => {
       const d = draftRef.current;
       if (!d) return;
       const now = Date.now();
-      const note: Note = { id: uid("n_"), sourceId: d.sourceId, songTime: d.songTime, on: d.on, text, author: useProject.getState().project?.share ? authorFor(true) : authorRef.current.trim() || "Choreographer", createdAt: now, updatedAt: now };
+      const note: Note = { id: uid("n_"), sourceId: d.sourceId, songTime: d.songTime, on: d.on, text, author: useProject.getState().project?.share ? authorFor(true) : authorRef.current.trim() || "Choreographer", createdAt: now, updatedAt: now, ...(part && d.on === "count" ? { part } : {}) };
       // An assistant's note is a suggestion until the choreographer approves it.
       if (powersRef.current.suggest) commit((p) => ({ ...p, suggestions: [...(p.suggestions ?? []), { ...note, suggestedBy: powersRef.current.email }] }));
       else commit((p) => ({ ...p, notes: [...p.notes, note] }));
@@ -491,8 +543,13 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
     },
     cancelDraft: () => setDraft(null),
     edit: (id) => { setDraft(null); setEditingId(id); },
-    saveEdit: (id, text) => {
-      const change = (n: Note) => (n.id === id ? { ...n, text, updatedAt: Date.now() } : n);
+    saveEdit: (id, text, part) => {
+      const change = (n: Note) => {
+        if (n.id !== id) return n;
+        if (part === undefined) return { ...n, text, updatedAt: Date.now() };
+        const { part: _old, ...rest } = n;
+        return { ...rest, text, updatedAt: Date.now(), ...(part ? { part } : {}) };
+      };
       commit((p) => ({ ...p, notes: p.notes.map(change), suggestions: p.suggestions?.map(change) }));
       setEditingId(null);
     },
@@ -557,8 +614,8 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
   // The tutorial waits for "Check the lyrics": if it started just before the pop-up opened, it's put away (not marked
   // seen), and it starts once the pop-up is closed.
   useEffect(() => {
-    if ((checkOpen || checking) && useTour.getState().active?.id === "notes") useTour.setState({ active: null });
-  }, [checkOpen, checking]);
+    if ((checkOpen || checking || rippleFor) && useTour.getState().active?.id === "notes") useTour.setState({ active: null });
+  }, [checkOpen, checking, rippleFor]);
   const tourAfterCheck = () => window.setTimeout(() => {
     const { seen, off, active } = useTour.getState();
     if (!off && !seen.notes && !active && !document.querySelector(".modal-backdrop")) startTour("notes");
@@ -614,12 +671,16 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
           </div><Info>Romanized spells Korean, Japanese and Chinese lyrics in English letters, so you can sing along. Translation shows one you pasted in Lyrics (Add translation).</Info></span>
         )}
         {view.romanized && loadingDictionary && <span className="toolbar-hint small working">Loading the Japanese dictionary to romanize kanji…</span>}
+        <span className="row-tight"><AskGroovy task="ideas" at={heard} tour="notes-ask" prompts={NOTES_PROMPTS} /><Info>{WHAT_IT_SEES}</Info></span>
         <button className={`toggle${lyricsOpen ? " toggle-on" : ""}`} data-tour="notes-lyrics" aria-pressed={lyricsOpen} onClick={() => setLyricsOpen(!lyricsOpen)} title="Find, time, edit and translate the lyrics">
           <Icon name="lyrics" size={16} /> Lyrics <span className="muted small">{lyricCount}/{songsInCut}</span>
         </button>
         <span className="row-tight" data-tour="notes-follow"><button className={`toggle${follow ? " toggle-on" : ""}`} aria-pressed={follow} onClick={() => setFollow(!follow)} title="Keep the current count in view while playing">
           <Icon name="follow" size={16} /> Follow music
         </button><Info>While the music plays, the page scrolls so the 8-count you hear stays in the middle. Scrolling yourself turns it off; "Back to the music" turns it on again.</Info></span>
+        <span className="row-tight" data-tour="notes-moments"><button className={`toggle${ideasOn ? " toggle-on" : ""}`} aria-pressed={ideasOn} onClick={() => useMusicIdeas.getState().set(!ideasOn)} title="Show ideas from the music on the 8-counts: where it builds, drops, goes quiet or sings an image">
+          <Icon name="music" size={16} /> Ideas from the music
+        </button><Info>{MOMENTS_INFO}</Info></span>
         {lookupNote && !lyricsOpen && <span className="toolbar-hint small working">{lookup}</span>}
         <div className="keys-help">
           <button className={`toggle${keysOpen ? " toggle-on" : ""}`} data-tour="notes-keys" aria-expanded={keysOpen} onClick={() => setKeysOpen(!keysOpen)} title="Keyboard shortcuts (?)">Keys <kbd>?</kbd></button>
@@ -640,8 +701,8 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
           onWheel={() => playing && follow && setFollow(false)}
           onTouchMove={() => playing && follow && setFollow(false)}
         >
-          <div className="script-cols" aria-hidden="true" data-tour="notes-columns">
-            <span>Notes on counts</span>
+          <div className="script-cols" data-tour="notes-columns">
+            <span data-tour="notes-parts">Notes on counts{project.dancers.length > 0 && <Info side="bottom" label="About parts">A note can be for everyone, a group or certain dancers: pick who under the note as you write it. Notes in an 8-count line up by who does them, so different people can do different moves at once.</Info>}</span>
             <span>Counts &amp; lyrics</span>
             <span>Notes on lyrics</span>
           </div>
@@ -659,6 +720,10 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
               view={view}
               extras={extras}
               tourLine={tourLine}
+              ripples={ripplesByBlock.get(block.key) ?? NO_RIPPLES}
+              me={myDancer}
+              tourRipple={block.key === tourRippleBlock}
+              moment={moments.get(block.key)}
               notes={notesByBlock.get(block.key) ?? NO_NOTES}
               draft={draftBlock === block ? draft : null}
               editingId={editingId}
@@ -667,7 +732,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
               actions={actions}
             />
           ))}
-          {outside.length > 0 && (
+          {(outside.length > 0 || ripplesPlaced.outside.length > 0) && (
             <section className="outside-notes">
               <h3>Notes on music that's no longer in the cut</h3>
               <p className="muted small">They're kept in case you put that part back.</p>
@@ -682,6 +747,13 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
                     </li>
                   );
                 })}
+                {ripplesPlaced.outside.map((r) => (
+                  <li key={r.id}>
+                    <span className="muted small">{project.sources.find((s) => s.id === r.sourceId)?.name} · {formatTime(r.songTime)}</span>
+                    <span className="grow">Ripple: {r.text}</span>
+                    {powers.edit && <button className="icon-btn" aria-label="Delete ripple" onClick={() => actions.removeRipple(r.id)}><Icon name="trash" size={15} /></button>}
+                  </li>
+                ))}
               </ul>
             </section>
           )}
@@ -709,6 +781,25 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
             setChecking(null);
             if (forGood) commit((p) => ({ ...p, lyricsChecked: true }));
             tourAfterCheck();
+          }}
+        />
+      )}
+
+      {rippleFor && (
+        <RippleMaker
+          project={project}
+          block={rippleFor.block}
+          ripple={rippleFor.placed?.ripple}
+          time={rippleFor.placed?.time}
+          author={project.share ? authorFor(true) : author.trim() || "Choreographer"}
+          onClose={() => setRippleFor(null)}
+          onDelete={rippleFor.placed ? () => { actions.removeRipple(rippleFor.placed!.ripple.id); setRippleFor(null); } : undefined}
+          onSave={(ripple: Ripple) => {
+            commit((p) => {
+              const list = p.ripples ?? [];
+              return { ...p, ripples: list.some((r) => r.id === ripple.id) ? list.map((r) => (r.id === ripple.id ? ripple : r)) : [...list, ripple] };
+            });
+            setRippleFor(null);
           }}
         />
       )}

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Info } from "../components/Info";
+import { AskGroovy, WHAT_IT_SEES } from "../components/AskGroovy";
+
+const BLOCKING_PROMPTS = ["Good place to change formation?", "Formation ideas for this part", "Spotlight a small group or a soloist here?", "Use more of the stage (depth, diagonals, levels)"];
 import { Transport, usePlayhead } from "../components/Transport";
 import { engine } from "../lib/audio/engine";
 import { PALETTE, arrangeRows, clampSpot, dancerLabels, isOnstage, moveStart, nextColor, onstageCount, phaseAt, shiftByCounts, shownAt, stageSizeOf, timeFormations, transitionTooLong, type Phase, type StageSize, type TimedFormation } from "../lib/blocking";
@@ -8,6 +11,7 @@ import type { Plan } from "../lib/paths";
 import { leastWalking, legPath, walking } from "../lib/paths";
 import { timelineDuration } from "../lib/counts";
 import { buildScript, momentLabel, snapToCount, songMomentAt } from "../lib/script";
+import { partSpans, pulsesAt, rippleHits, tintsAt } from "../lib/parts";
 import { useProject } from "../lib/store";
 import type { Dancer, Formation, Project, Spot } from "../lib/types";
 import { formatTime, relativeDate, uid, SPEEDS, speedLabel } from "../lib/util";
@@ -21,6 +25,8 @@ import { StageSizeControl } from "./blocking/StageSizeControl";
 import { usePlans } from "./blocking/usePlans";
 import { useSteppedPlayhead } from "./blocking/useSteppedPlayhead";
 import "./blocking/blocking.css";
+import { MOMENTS_INFO, useMusicIdeas, useMusicMap } from "../components/Moments";
+import { formationSpots } from "../lib/musicMap";
 
 // Stage 5: blocking. Formations are set at moments in the music (snapped to a count 1 or any count), and dancers move
 // into each one over a number of counts just before it, and glide there along their planned paths while the music
@@ -64,6 +70,9 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const blocks = useMemo(() => buildScript(project), [project.clips, project.sources, project.countsPerPhrase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ideasOn = useMusicIdeas((s) => s.on);
+  const musicMap = useMusicMap(project, ideasOn);
+  const spots = useMemo(() => (musicMap ? formationSpots(musicMap) : undefined), [musicMap]);
   const labels = useMemo(() => dancerLabels(project.dancers), [project.dancers]);
   const { timed, outside } = useMemo(() => timeFormations(project), [project]);
   const size = useMemo(() => stageSizeOf(project.stageSize), [project.stageSize]);
@@ -274,6 +283,8 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
         </div>
         <Info>"planned" curves paths or starts a dancer a count or two late so no one runs into anyone. "straight" shows each dancer walking in a straight line.</Info>
         <button className={`toggle${showPaths ? " toggle-on" : ""}`} aria-pressed={showPaths} onClick={() => setShowPaths(!showPaths)}>Show paths</button>
+        <span className="row-tight" data-tour="blocking-moments" style={{ display: "inline-flex", alignItems: "center" }}><button className={`toggle${ideasOn ? " toggle-on" : ""}`} aria-pressed={ideasOn} onClick={() => useMusicIdeas.getState().set(!ideasOn)} title="Mark where a formation change fits the music, on the formation bar">Ideas from the music</button><Info>{`The small dashed marks under the formation bar are where a formation change fits the music: a new song, the music hitting full energy, or a quiet stretch with no singing. Hover one to read why. ${MOMENTS_INFO}`}</Info></span>
+        <span className="row-tight"><AskGroovy task="blocking" tour="blocking-ask" prompts={BLOCKING_PROMPTS} /><Info>{WHAT_IT_SEES}</Info></span>
         {myDancer && <button className={`toggle${highlightMe ? " toggle-on" : ""}`} aria-pressed={highlightMe} onClick={() => setHighlightMe(!highlightMe)} title="Pick yourself out on the stage">Highlight me</button>}
         <span className="toolbar-hint small muted">{canChange ? <>Drag dancers · shift-click or drag a box to pick several · drag to the wings to take offstage</> : "View only: click a dancer to pick them out"}</span>
         <ShortcutsHelp canChange={canChange} />
@@ -478,7 +489,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
         </aside>
       </div>
 
-      <FormationBar warned={warned} project={project} blocks={blocks} timed={timed} current={target?.formation.id ?? null} duration={duration} onSeek={seek} onPick={goTo} />
+      <FormationBar spots={spots} warned={warned} project={project} blocks={blocks} timed={timed} current={target?.formation.id ?? null} duration={duration} onSeek={seek} onPick={goTo} />
 
       <footer className="cut-footer">
         <Transport duration={duration} onToggle={() => engine.toggle(project)} onSeek={seek}>
@@ -512,7 +523,22 @@ function LastEdited({ id }: { id: string }) {
 function LiveStage({ project, timed, plans, size, ...view }: Omit<StageViewProps, "shown" | "size"> & { project: Project; timed: TimedFormation[]; plans: Map<number, Plan>; size: StageSize }) {
   const { position } = usePlayhead();
   const shown = useMemo(() => shownAt(project.dancers, timed, phaseAt(project, timed, position), plans, size), [project, timed, position, plans, size]);
-  return <StageView {...view} shown={shown} size={size} />;
+  // Parts: dancers get a ring in the color of the part they're doing, and a pulse when a ripple reaches them.
+  const spans = useMemo(() => partSpans(project, buildScript(project)), [project]);
+  const hits = useMemo(() => rippleHits(project), [project]);
+  const tints = spans.length ? tintsAt(spans, position) : undefined;
+  const pulses = hits.length ? pulsesAt(hits, position) : undefined;
+  const live = spans.filter((s) => position >= s.start - 0.03 && position < s.end);
+  return (
+    <>
+      <StageView {...view} shown={shown} size={size} tints={tints} pulses={pulses} />
+      {live.length > 0 && (
+        <ul className="part-legend" aria-label="Parts now">
+          {live.map((s, i) => <li key={i} style={{ "--part": s.color } as React.CSSProperties}><strong>{s.label}:</strong> {s.text}</li>)}
+        </ul>
+      )}
+    </>
+  );
 }
 
 // Where the playhead is in the counts ("8-count 12 · count 3"), every frame.

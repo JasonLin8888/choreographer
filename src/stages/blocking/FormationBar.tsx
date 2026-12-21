@@ -12,7 +12,7 @@ import { clamp } from "../../lib/util";
 
 const H = 64;
 
-export function FormationBar({ project, blocks, timed, current, duration, onSeek, onPick, warned }: { warned: Set<number>; project: Project; blocks: Block[]; timed: TimedFormation[]; current: string | null; duration: number; onSeek: (time: number) => void; onPick: (index: number) => void }) {
+export function FormationBar({ project, blocks, timed, current, duration, onSeek, onPick, warned, spots }: { spots?: { time: number; number: number; why: string }[]; warned: Set<number>; project: Project; blocks: Block[]; timed: TimedFormation[]; current: string | null; duration: number; onSeek: (time: number) => void; onPick: (index: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const { position } = usePlayhead();
   const scrubbing = useRef(false);
@@ -62,6 +62,14 @@ export function FormationBar({ project, blocks, timed, current, duration, onSeek
             <title>{t.formation.name}</title>
             <path d="M0 38 l7 -7 l-7 -7 l-7 7z" />
             <text y={18} x={clamp(x(t.time), 44, width - 44) - x(t.time)}>{t.formation.name.length > 14 ? `${t.formation.name.slice(0, 13)}…` : t.formation.name}</text>
+          </g>
+        ))}
+        {/* Ideas from the music: where a formation change fits (see lib/musicMap.ts formationSpots). */}
+        {spots?.map((s) => (
+          <g key={`i${s.number}`} className="fbar-moment" transform={`translate(${x(s.time)} 0)`}>
+            <title>{`8-count ${s.number}: ${s.why}`}</title>
+            <rect x={-7} y={0} width={14} height={12} fill="transparent" stroke="none" />
+            <path d="M-4.5 2 h9 l-4.5 7z" />
           </g>
         ))}
         <line className="fbar-playhead" x1={x(position)} x2={x(position)} y1={22} y2={H} />

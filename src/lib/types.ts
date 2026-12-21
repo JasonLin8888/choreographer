@@ -77,6 +77,29 @@ export interface Note {
   updatedAt: number;
   takeId?: string; // written while watching this video
   suggestedBy?: string; // a suggestion from an assistant choreographer (their email), waiting for the owner to approve
+  part?: Part; // who does it: missing (or empty) means everyone
+  ai?: boolean; // an idea from Groovy's assistant choreographer (author "Groovy (AI)"), added by the choreographer
+  replies?: Reply[]; // a thread under the note (Groovy's AI replies, and people's)
+}
+
+// Who a note is for: groups and/or chosen dancers (see parts.ts). Empty means everyone.
+export interface Part {
+  groupIds: string[];
+  dancerIds: string[];
+}
+
+// A ripple (canon): the same move passed down a line of dancers, each starting a little after the one before. Pinned
+// like a note to the moment in a song when the first dancer goes; each next dancer starts gapBeats later.
+export interface Ripple {
+  id: string;
+  sourceId: string;
+  songTime: number;
+  dancerIds: string[]; // in the order they go
+  gapBeats: number; // 1 (a count), 0.5 (an "and") or 2
+  text: string; // the move
+  author: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 // How a fade changes the volume. even: a steady rate. smooth: gentle at both ends (an S-curve). quick: most of the
@@ -128,6 +151,9 @@ export interface Project {
   suggestions?: Note[]; // assistants' suggested notes, waiting for approval (shared dances only)
   dancers: Dancer[];
   groups?: Group[]; // named groups of dancers, for tagging several at once
+  ripples?: Ripple[]; // ripples (canons) made in Notes
+  aiReplies?: boolean; // Groovy (AI) replies to new comments and notes; on when missing
+  aiSince?: number; // when Groovy started replying: only comments and notes made after this get a reply
   formations: Formation[];
   stageSize?: { width: number; depth: number }; // Blocking's stage, in grid squares; 16 wide by 10 deep when missing
   takes: Take[];
@@ -234,6 +260,7 @@ export interface Reply {
   author: string;
   authorEmail?: string; // in a shared dance: who wrote it
   createdAt: number;
+  ai?: boolean; // written by Groovy's assistant choreographer (AI), not a person
 }
 
 // A rehearsal comment, pinned to one frame of a video (`time`, seconds into it), optionally with a drawing on that

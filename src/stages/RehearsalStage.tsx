@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Info } from "../components/Info";
+import { AiRepliesSwitch } from "../components/AskGroovy";
 import { engine } from "../lib/audio/engine";
 import { getAuthor, setAuthor } from "../lib/author";
 import { EVERYONE, isAbout, taggables, taggedIds } from "../lib/comments";
@@ -621,6 +622,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
               <Info side="bottom">"To fix" hides notes already checked off, so cleaning becomes a checklist. "Show only" keeps the comments that tag one dancer, their group or @everyone, and picks them out on the stage map.</Info>
             </div>
             {!share && <label className="rh-author muted small">Your name <input value={author} placeholder="Shown on comments" onChange={(e) => { setAuthorState(e.target.value); setAuthor(e.target.value); }} /></label>}
+            <AiRepliesSwitch />
           </div>
 
           {take && timed.length > 0 && project.dancers.length > 0 && (

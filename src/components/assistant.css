@@ -1,0 +1,72 @@
+/* Ask Groovy (the AI assistant choreographer), its suggestion cards, the dance library, and AI replies. */
+.ask-btn svg { color: var(--accent); }
+.ask-panel {
+  position: fixed;
+  top: 64px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 90;
+  width: min(400px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  overflow-y: auto;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 18px 50px rgb(0 0 0 / .45);
+}
+.ask-head { display: flex; align-items: center; gap: 6px; }
+.ask-head > svg { color: var(--accent); }
+.ai-badge { padding: 1px 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-weight: 700; letter-spacing: .05em; }
+.ask-intro { margin: 0; }
+.ask-span { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ask-prompts { display: flex; flex-wrap: wrap; gap: 6px; }
+.ask-prompts .chip { height: auto; min-height: 26px; padding: 3px 10px; text-align: left; }
+.ask-form { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; }
+.ask-form textarea { width: 100%; resize: vertical; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--bg); color: var(--ink); font: inherit; }
+.ask-busy { margin: 0; }
+.ask-error { margin: 0; padding: 8px 10px; border-radius: var(--radius); background: rgb(255 107 107 / .12); color: var(--danger); }
+.ask-answer { display: grid; gap: 10px; }
+.ask-text { margin: 0; }
+.ask-foot { display: grid; gap: 4px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); }
+.ask-foot .link { display: inline-flex; align-items: center; gap: 5px; justify-self: start; }
+
+.suggestion-card { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); }
+.suggestion-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.suggestion-card p { margin: 0; font-size: 13px; }
+.suggestion-card p b { color: var(--muted); font-weight: 600; margin-right: 4px; }
+.suggestion-card .sources a { color: var(--accent); }
+.src-badge { flex: none; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; }
+.src-badge.sourced { background: rgb(95 211 154 / .15); color: var(--ok); }
+.src-badge.idea { background: var(--line); color: var(--muted); }
+.history summary { cursor: pointer; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.history-entry { display: grid; gap: 3px; margin-top: 6px; padding-left: 8px; border-left: 2px solid var(--line-2); }
+.respect { color: var(--ink); }
+.suggestion-actions { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.suggestion-card .icon-btn { width: 28px; height: 28px; }
+.suggestion-card .icon-btn.is-on { color: var(--ok); }
+
+.library-modal { width: min(680px, 100%); max-height: 84vh; display: flex; flex-direction: column; overflow: hidden; }
+.library-filters { display: grid; gap: 8px; margin: 8px 0; }
+.library-filters input { width: 100%; }
+.library-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.library-list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; }
+.library-list > li { border-top: 1px solid var(--line); }
+.library-row { width: 100%; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; padding: 9px 4px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+.library-summary { grid-column: 1 / -1; color: var(--muted); }
+.library-detail { display: grid; gap: 4px; padding: 0 4px 12px; }
+.library-detail p { margin: 0; }
+.library-detail b { color: var(--muted); font-weight: 600; margin-right: 4px; }
+.library-detail a { color: var(--accent); }
+
+/* AI replies under notes and comments */
+.ai-reply { margin-top: 6px; padding: 6px 8px; border-left: 2px solid var(--accent); border-radius: 0 6px 6px 0; background: var(--accent-soft); font-size: 12.5px; }
+.ai-reply .ai-who { display: flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 650; font-size: 11.5px; }
+.ai-reply p { margin: 2px 0 0; white-space: pre-wrap; }
+.ai-thinking { margin-top: 6px; color: var(--accent); font-size: 12px; }
+.note-replies { display: grid; gap: 4px; }
+.reply.is-ai .note-text { white-space: pre-wrap; }
+.reply.is-ai { border-left: 2px solid var(--accent); padding-left: 6px; }
+.reply .ai-badge { margin-left: 4px; }

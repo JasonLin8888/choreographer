@@ -7,6 +7,7 @@ import { TourButton, useAutoTour } from "../components/Tour";
 import { startLocalHistory, stopLocalHistory } from "../lib/localHistory";
 import { ShareButton } from "../components/SharePanel";
 import { useMyDancer } from "../lib/me";
+import { useAiReplies } from "../lib/aiReplies";
 import { accountsOn, myEmail as currentEmail, signInChecked } from "../lib/account";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { putOnline, canEdit, fetchDance, NeedsSignIn, requestAccess, startSync, stopSync, useSync } from "../lib/cloud";
@@ -39,6 +40,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
   const signedIn = useGoogle((s) => Boolean(s.session && !s.session.fake));
   const email = useGoogle((s) => s.session?.user.email.toLowerCase() ?? null);
   const sync = useSync();
+  useAiReplies(); // Groovy (AI) answers new comments and notes, from the owner's browser
   const [attempt, setAttempt] = useState(0);
   // Signing in on the "sign in to open" screen tries again.
   useEffect(() => {

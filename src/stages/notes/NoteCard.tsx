@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { authorHue, initials } from "../../lib/author";
-import type { Dancer, Note } from "../../lib/types";
+import type { Dancer, Note, Part, Project } from "../../lib/types";
+import { PartPicker } from "./PartPicker";
+import { partOf } from "../../lib/parts";
 import { TaggedText } from "../rehearsal/CommentCard";
 import { relativeDate } from "../../lib/util";
 import { editedLabel } from "../../components/HistoryPanel";
 import { lastEditOf, useSync } from "../../lib/cloud";
 import { Icon } from "../../components/Icon";
+import { NoteReplies } from "../../components/AiReply";
 
 // A note in the margin, like a comment in Google Docs: who wrote it, where it's pinned, and the note itself.
 
@@ -77,14 +80,17 @@ interface CardProps {
   onSeek: () => void;
   onEdit: () => void;
   onDelete: () => void;
-  onSave: (text: string) => void;
+  onSave: (text: string, part?: Part | null) => void;
   onCancel: () => void;
   canChange: boolean; // edit and delete it
+  cast?: Pick<Project, "dancers" | "groups">; // to choose who the note is for (its part), when there are dancers
   tags?: Dancer[]; // who can be tagged (@Name, @Group, @everyone), to show tags in the text
   onApprove?: () => void; // a suggestion, for an editor: approve it (turning it down deletes it)
 }
 
-export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, onEdit, onDelete, onSave, onCancel, canChange, onApprove, tags = [] }: CardProps) {
+export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, onEdit, onDelete, onSave, onCancel, canChange, onApprove, tags = [], cast }: CardProps) {
+  const [part, setPart] = useState<Part | null>(null);
+  useEffect(() => { if (editing) setPart(cast ? partOf(note, cast) : null); }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
   const suggestion = Boolean(note.suggestedBy);
   const edit = useSync((s) => lastEditOf(s.history, note.id));
   const editedByOther = edit && edit.by.name !== note.author;
@@ -104,7 +110,9 @@ export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, 
         )}
       </header>
       <p className="note-anchor">{suggestion && <span className="note-tag suggestion-tag">suggestion</span>}{anchor}{repeat && <span className="note-tag">repeat</span>}{from && <span className="note-tag">from {from}</span>}</p>
-      {editing ? <NoteEditor initial={note.text} placeholder="Edit the note (type @Name to tag a dancer, a group, or @everyone)" onSave={onSave} onCancel={onCancel} /> : <p className="note-text"><TaggedText text={note.text} dancers={tags} /></p>}
+      {editing && cast && note.on === "count" && <PartPicker cast={cast} value={part} onChange={setPart} />}
+      {editing ? <NoteEditor initial={note.text} placeholder="Edit the note (type @Name to tag a dancer, a group, or @everyone)" onSave={(text) => onSave(text, cast && note.on === "count" ? part : undefined)} onCancel={onCancel} /> : <p className="note-text"><TaggedText text={note.text} dancers={tags} /></p>}
+      {!editing && <NoteReplies id={note.id} replies={note.replies} />}
       {onApprove && !editing && (
         <div className="suggestion-actions" onClick={(e) => e.stopPropagation()}>
           <button className="btn btn-sm btn-primary" onClick={onApprove}>Approve</button>
@@ -116,7 +124,8 @@ export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, 
   );
 }
 
-export function DraftCard({ author, anchor, on, suggest, onSave, onCancel }: { author: string; anchor: string; on: Note["on"]; suggest?: boolean; onSave: (text: string) => void; onCancel: () => void }) {
+export function DraftCard({ author, anchor, on, suggest, onSave, onCancel, cast }: { author: string; anchor: string; on: Note["on"]; suggest?: boolean; onSave: (text: string, part?: Part | null) => void; onCancel: () => void; cast?: Pick<Project, "dancers" | "groups"> }) {
+  const [part, setPart] = useState<Part | null>(null);
   return (
     <article className={`note-card note-${on} note-draft${suggest ? " is-suggestion" : ""}`}>
       <header className="note-head">
@@ -124,7 +133,8 @@ export function DraftCard({ author, anchor, on, suggest, onSave, onCancel }: { a
         <div className="note-who"><strong>{author}</strong></div>
       </header>
       <p className="note-anchor">{suggest && <span className="note-tag suggestion-tag">suggestion</span>}{anchor}</p>
-      <NoteEditor placeholder={on === "count" ? "e.g. hit the arms out on 5, body roll 6-7-8" : "e.g. point to the crowd on this lyric"} onSave={onSave} onCancel={onCancel} />
+      {cast && on === "count" && <PartPicker cast={cast} value={part} onChange={setPart} />}
+      <NoteEditor placeholder={on === "count" ? "e.g. hit the arms out on 5, body roll 6-7-8" : "e.g. point to the crowd on this lyric"} onSave={(text) => onSave(text, part)} onCancel={onCancel} />
     </article>
   );
 }

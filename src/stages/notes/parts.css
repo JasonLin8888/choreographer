@@ -1,0 +1,68 @@
+/* Parts and ripples: lanes of notes by who does them (Notes), the part picker, ripple cards and the ripple maker, the
+   parts on stage (Blocking) and in the prompter (Record). --part is the part's color. */
+
+/* ---------- Notes: lanes ---------- */
+.part-lane { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; width: 100%; max-width: 320px; padding-right: 8px; border-right: 3px solid var(--part); }
+.part-lane-label { color: var(--part); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.part-lane .note-card.note-count { border-left-color: var(--part); }
+@media (max-width: 1100px) { .part-lane { max-width: none; align-items: stretch; } .part-lane-label { text-align: right; } }
+
+.part-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.part-chip { height: 22px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 999px; background: none; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.part-chip:hover { color: var(--ink); border-color: var(--part); }
+.part-chip.is-on { border-color: var(--part); background: color-mix(in srgb, var(--part) 22%, transparent); color: var(--ink); }
+
+.block-head-end { display: inline-flex; align-items: baseline; gap: 6px; }
+.block-ripple { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 7px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--muted); font-size: 11.5px; font-weight: 600; opacity: 0; transition: opacity .1s; }
+.script-row:hover .block-ripple, .block-ripple:focus-visible, .block-ripple[data-tour] { opacity: 1; }
+.block-ripple:hover { border-color: var(--line-2); color: var(--ink); }
+@media (hover: none) { .block-ripple { opacity: .8; } }
+
+/* ---------- ripple card ---------- */
+.note-card.ripple-card { border-left-color: #ff8a8a; }
+.note-card.ripple-card:hover { border-left-color: #ff8a8a; }
+.ripple-badge { display: inline-flex; align-items: center; gap: 4px; color: #ff8a8a; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.ripple-card .note-text { margin: 4px 0; }
+.ripple-card .note-head .muted { white-space: nowrap; }
+.ripple-order { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 12.5px; }
+.ripple-order li { display: inline-flex; align-items: center; gap: 4px; }
+.ripple-order li.is-me { padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.ripple-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--part, #888); }
+
+/* ---------- ripple maker ---------- */
+.modal.ripple-maker { gap: 10px; }
+.ripple-maker h2 .muted { margin-left: 6px; font-weight: 550; }
+.ripple-maker > p { margin: 0; }
+.ripple-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ripple-orders { flex-wrap: wrap; }
+.ripple-list { display: grid; gap: 2px; max-height: 260px; margin: 0; padding: 0; overflow-y: auto; list-style: none; counter-reset: ripple; }
+.ripple-list li { display: flex; align-items: center; gap: 8px; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px; background: var(--bg); cursor: grab; counter-increment: ripple; touch-action: none; user-select: none; }
+.ripple-list li.is-dragging { opacity: .5; }
+.ripple-list li::before { content: counter(ripple); width: 16px; color: var(--muted); font-size: 11.5px; font-weight: 700; text-align: right; }
+.ripple-list li.drop-here { border-color: var(--accent); }
+.ripple-list .icon-btn { width: 24px; height: 24px; }
+.ripple-grip { color: var(--muted); font-size: 11px; letter-spacing: -2px; }
+.ripple-out { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.ripple-move { flex-wrap: nowrap; }
+.ripple-move input { flex: 1; min-width: 0; height: 32px; }
+.ripple-preview { margin: 0; padding: 8px 10px; border-radius: 6px; background: var(--panel-2); font-size: 13px; }
+.ripple-actions { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+
+/* ---------- Blocking: parts and ripples on stage ---------- */
+.stage-view .part-ring { fill: none; pointer-events: none; }
+.stage-view .ripple-pulse { fill: none; pointer-events: none; }
+.part-legend { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); pointer-events: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; min-height: 20px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
+.part-legend li { display: inline-flex; align-items: center; gap: 5px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.part-legend strong { color: var(--part); }
+
+/* ---------- Record: parts in the prompter ---------- */
+.prompter-part { margin-right: 6px; color: var(--part); font-size: 13px; font-weight: 750; }
+.prompter-note.has-part { border-left-color: var(--part); }
+.prompter-note.is-mine { box-shadow: inset 0 0 0 2px var(--part); }
+.prompter-note.not-mine { opacity: .45; }
+.prompter-note.soon.not-mine { opacity: .3; }
+.prompter-note.prompter-ripple { border-left-color: #ff8a8a; }
+.prompter-you { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 13px; font-weight: 800; }
+.prompter-ripple-order { color: var(--muted); font-size: 13px; }
+.part-legend { padding: 3px 12px; border-radius: 999px; background: rgb(20 20 26 / .85); }
+[data-theme="light"] .part-legend { background: rgb(255 255 255 / .92); }

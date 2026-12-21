@@ -19,6 +19,10 @@ import { Prompter } from "./record/Prompter";
 import { COUNTDOWNS, useCamera, useRecorder, type Recording } from "./record/useRecorder";
 import { KeysHint } from "./video/KeysHint";
 import { Info } from "../components/Info";
+import { AskGroovy, WHAT_IT_SEES } from "../components/AskGroovy";
+import { captureFrames, poseMeasures } from "../lib/assistant";
+
+const RECORD_PROMPTS = ["What could make this 8-count stronger?", "Am I too high here? Ideas for levels or floorwork", "More intricate hands", "Bigger or sharper dynamics?"];
 import "./record/record.css";
 
 // Stage 4: record. Film yourself dancing with your notes on screen (after a countdown, so there's time to get away
@@ -309,6 +313,22 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                 <button className={`toggle${mirror ? " toggle-on" : ""}`} aria-pressed={mirror} title="Mirror the picture (M)" onClick={() => setMirror(!mirror)}>Mirror <kbd>M</kbd></button>
                 <button className="btn btn-sm" data-tour="record-note" onClick={() => addNote("count")} title="Add a note on the count you're watching (N)">Note on count <kbd>N</kbd></button>
                 <button className="btn btn-sm" onClick={() => addNote("lyric")} title="Add a note on the lyric being sung (L)">Note on lyric <kbd>L</kbd></button>
+                {url && (
+                  <span className="row-tight">
+                    <AskGroovy
+                      task="record"
+                      at={watchTime}
+                      tour="record-ask"
+                      prompts={RECORD_PROMPTS}
+                      frames={() => {
+                        const t = video.current?.currentTime ?? videoTime;
+                        return captureFrames(url, t < 0.6 ? [t, t + 0.6, t + 1.2] : [t - 0.6, t, t + 0.6], (s) => `${take.name} at ${s.toFixed(1)} s`);
+                      }}
+                      extra={async (span) => [`Watching the take "${take.name}" at ${formatTime(video.current?.currentTime ?? videoTime)} into it.`, await poseMeasures(project, take, span)].filter(Boolean).join("\n")}
+                    />
+                    <Info>{WHAT_IT_SEES}</Info>
+                  </span>
+                )}
                 <KeysHint keys={[{ keys: ["Space"], what: "Play or pause" }, { keys: ["←", "→"], what: "Back or forward 5 seconds" }, { keys: ["N"], what: "Note on the count" }, { keys: ["L"], what: "Note on the lyric" }, { keys: ["M"], what: "Mirror" }]} />
               </>
             ) : null}

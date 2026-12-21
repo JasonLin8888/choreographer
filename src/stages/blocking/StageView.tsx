@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { DANCER_RADIUS, WING_WIDTH, dropSpot, stageSizeOf, type Shown, type StageSize } from "../../lib/blocking";
 import { useProject } from "../../lib/store";
 import type { Dancer, Spot } from "../../lib/types";
+import "../notes/parts.css";
 
 // The stage from above, audience at the bottom, with a grid and numbered marks along the front edge. Dancers waiting
 // offstage stand in the wings on either side, which have the same grid (where they wait matters). In a formation,
@@ -21,13 +22,15 @@ export interface StageViewProps {
   paths?: { id: string; d: string; color: string; warn: boolean }[];
   flagged?: Set<string>;
   focus?: string | string[] | null; // the dancers to pick out (one, or a group): everyone else is grayed out
+  tints?: Map<string, string>; // a ring in the color of the part each dancer is doing now (see parts.ts)
+  pulses?: Map<string, number>; // a ripple reaching a dancer: how far its pulse has spread (0 to 1)
   onSelect: (ids: Set<string>) => void;
   onDrop: (spots: Record<string, Spot | null>) => void;
 }
 
 type Drag = { kind: "move"; ids: string[]; from: { x: number; y: number }; dx: number; dy: number; moved: boolean } | { kind: "box"; from: { x: number; y: number }; to: { x: number; y: number }; additive: boolean };
 
-export function StageView({ dancers, labels, shown, editable, selected, snapStep, grid = 1, size: given, showNames, paths = [], flagged, focus, onSelect, onDrop }: StageViewProps) {
+export function StageView({ dancers, labels, shown, editable, selected, snapStep, grid = 1, size: given, showNames, paths = [], flagged, focus, tints, pulses, onSelect, onDrop }: StageViewProps) {
   const svg = useRef<SVGSVGElement>(null);
   const stageSize = useProject((s) => s.project?.stageSize);
   const size = useMemo(() => given ?? stageSizeOf(stageSize), [given, stageSize]);
@@ -170,6 +173,8 @@ export function StageView({ dancers, labels, shown, editable, selected, snapStep
             onPointerDown={(e) => downOnDancer(e, dancer.id)}
           >
             <title>{dancer.name}</title>
+            {tints?.has(dancer.id) && <circle className="part-ring" r={DANCER_RADIUS + 0.13} style={{ stroke: tints.get(dancer.id), strokeWidth: 0.13 }} />}
+            {pulses?.has(dancer.id) && <circle className="ripple-pulse" r={DANCER_RADIUS + 0.12 + pulses.get(dancer.id)! * 0.75} style={{ stroke: "#ff6b6b", strokeWidth: 0.16 * (1 - pulses.get(dancer.id)!) + 0.03, opacity: 1 - pulses.get(dancer.id)! * 0.8 }} />}
             <circle r={DANCER_RADIUS} fill={at.color} />
             <text className="dancer-label" y={0.02} style={{ fontSize: label.length > 3 ? 0.24 : label.length > 2 ? 0.29 : 0.34 }}>{label}</text>
             {showNames && <text className="dancer-name" y={DANCER_RADIUS + 0.3}>{dancer.name}</text>}

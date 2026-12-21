@@ -4,6 +4,7 @@ import { splitTags, tagQuery } from "../../lib/comments";
 import type { Comment, Dancer, Reply } from "../../lib/types";
 import { relativeDate } from "../../lib/util";
 import { Avatar } from "../notes/NoteCard";
+import { AiThinking } from "../../components/AiReply";
 
 // A rehearsal comment: who wrote it, the frame and count it's on, the text with tagged dancers, a "fixed" check, and
 // replies. Typing "@" suggests dancers from Blocking.
@@ -184,10 +185,10 @@ export function CommentCard({ comment, anchor, dancers, author, selected, now, o
       {comment.replies.length > 0 && (
         <ul className="replies">
           {comment.replies.map((r) => (
-            <li key={r.id} className="reply">
+            <li key={r.id} className={`reply${r.ai ? " is-ai" : ""}`}>
               <Avatar name={r.author} />
               <div>
-                <p className="small"><strong>{r.author}</strong> <span className="muted">{relativeDate(r.createdAt)}</span></p>
+                <p className="small"><strong>{r.author}</strong>{r.ai && <span className="ai-badge" title="Written by Groovy's AI assistant choreographer"> AI</span>} <span className="muted">{relativeDate(r.createdAt)}</span></p>
                 <p className="note-text"><TaggedText text={r.text} dancers={dancers} /></p>
               </div>
               {selected && can.deleteReply(r) && <button className="icon-btn reply-delete" title="Delete reply" aria-label="Delete reply" onClick={(e) => { e.stopPropagation(); onDeleteReply(r.id); }}><Icon name="x" size={13} /></button>}
@@ -195,6 +196,8 @@ export function CommentCard({ comment, anchor, dancers, author, selected, now, o
           ))}
         </ul>
       )}
+
+      <AiThinking id={comment.id} />
 
       {selected && editing === null && (can.reply || can.change) && (
         <div className="comment-foot" onClick={(e) => e.stopPropagation()}>

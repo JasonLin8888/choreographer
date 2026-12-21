@@ -2,7 +2,7 @@ import { defineConfig, loadEnv, type Plugin, type ViteDevServer } from "vite";
 import react from "@vitejs/plugin-react";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-// In development, run the sign-in server's Vercel functions (api/auth/*.js) inside Vite's dev server, so signing in
+// In development, run the server's Vercel functions (api/auth/*.js, and api/assistant.js) inside Vite's dev server, so signing in
 // works on localhost without Vercel. Each function file exports GET or POST taking a web Request.
 function devApi(): Plugin {
   return {
@@ -11,10 +11,10 @@ function devApi(): Plugin {
       Object.assign(process.env, loadEnv(server.config.mode, process.cwd(), ""));
       server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
         const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
-        const match = url.pathname.match(/^\/api\/auth\/(\w+)$/);
+        const match = url.pathname.match(/^\/api\/(auth\/\w+|assistant)$/);
         if (!match) return next();
         try {
-          const mod = await server.ssrLoadModule(`/api/auth/${match[1]}.js`);
+          const mod = await server.ssrLoadModule(`/api/${match[1]}.js`);
           const handler = mod[req.method ?? "GET"] as ((r: Request) => Promise<Response>) | undefined;
           if (!handler) {
             res.statusCode = 405;

@@ -8,4 +8,5 @@ export const steps: TourStep[] = [
   { target: '[data-tour="record-upload"]', title: "Or upload a video", body: "Filmed on your phone? Upload it and Groovy lines it up with the music by its sound. If it's off, nudge it a count at a time.", side: "left" },
   { target: '[data-tour="record-takes"]', title: "Watch your takes", body: "Pick a take to watch it mirrored (M), at 0.25× to 2×, with your notes on screen. Press N or L while watching to add a note.", side: "left" },
   { target: '[data-tour="record-note"]', title: "Notes while watching", body: "Press N for a note on the count or L for the lyric. They also show up in Notes, marked with the take's name.", side: "top" },
+  { target: '[data-tour="record-ask"]', title: "Ask Groovy (AI)", body: "After watching yourself, ask for ideas on the 8-count you're on. Groovy looks at a few still frames and your body tracking (if the final edit found the poses), with the music and your notes.", side: "top" },
 ];

@@ -28,6 +28,7 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - Lyrics shown as the original, romanized (Korean, Japanese, Chinese) and/or a pasted translation; edited like text, one line or all at once.
    - The 8-counts follow the lyrics: Groovy suggests where count 1 is (and whether the tempo is double) from where the lines start; "Start an 8-count here" on any line; a line starting just before a count 1 goes in the 8-count it leads into.
    - Notes point at a moment in the original song, so they stay put when the cut changes; notes on parts cut out are kept in a list at the bottom.
+   - Parts and ripples: a note on a count can be for everyone, a group or chosen dancers (picked under the note), and the notes of an 8-count line up in lanes by who does them. "Ripple" on an 8-count makes a canon: dancers in an order (left to right, center out… from where they stand in Blocking, or dragged), a gap (½, 1 or 2 counts) and a move; the card lists who goes on which count. Blocking rings each dancer in their part's color and pulses them as the ripple reaches them; Record shows each part, and a dancer's own part and ripple count stand out.
    - A count strip above the player shows the next few counts, and playback goes from 0.25× to 2× without changing pitch.
 
 5. **Blocking** (first part):
@@ -116,6 +117,7 @@ Share links use the address the page was opened from, so links copied from the h
 | `src/lib/storage.ts` | Saving projects and audio in the browser |
 | `src/lib/lyrics.ts` | LRCLIB search, LRC parsing |
 | `src/lib/script.ts` | The notes stage's column of 8-counts, lyrics in the cut, and where each note shows up |
+| `src/lib/parts.ts` | Parts (who a note is for), lanes, ripples (who starts when) and ordering dancers by where they stand |
 | `src/lib/blocking.ts` | The stage, dancer labels, formations in time, and where every dancer is at any moment |
 | `src/lib/paths.ts` | Path planning between formations, the transition check, and least-walking spot assignment |
 | `src/lib/video.ts` | Recording format, video length, and lining videos up with the music by sound |

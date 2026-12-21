@@ -1,12 +1,17 @@
 import { useMemo } from "react";
 import { blockAt, blockLabel, lineAt, placeNotes, type Block } from "../../lib/script";
 import type { Note, Project } from "../../lib/types";
+import { partColor, partHas, partLabel, partOf, placeRipples, rippleCounts } from "../../lib/parts";
+import { useMyDancer } from "../../lib/me";
+import "../notes/parts.css";
 
 // The notes on screen while recording or watching a take, big enough to read from across the room: the 8-count and
 // count, the lyric being sung and the next one, and the notes pinned to this 8-count and the next.
 
 export function Prompter({ project, blocks, time, draft }: { project: Project; blocks: Block[]; time: number; draft?: React.ReactNode }) {
   const { placed } = useMemo(() => placeNotes(project, blocks), [project, blocks]);
+  const ripples = useMemo(() => placeRipples(project, blocks).placed, [project, blocks]);
+  const [me] = useMyDancer();
   const block = blockAt(blocks, time);
   if (!block) return null;
   const index = blocks.indexOf(block);
@@ -20,12 +25,33 @@ export function Prompter({ project, blocks, time, draft }: { project: Project; b
   const upcoming = notesFor(next);
   const n = project.countsPerPhrase;
 
-  const noteRow = (note: Note, time: number, soon: boolean) => (
-    <li key={`${note.id}:${time}`} className={`prompter-note note-${note.on}${soon ? " soon" : ""}`}>
-      <span className="prompter-note-where">{note.on === "lyric" ? "♪" : `${blockAt(blocks, time) === block ? "" : "next "}`}{note.on === "count" ? countOf(blocks, time) : ""}</span>
-      {note.text}
-    </li>
-  );
+  // A note for a part says whose it is; with "Which dancer are you?" answered, your own parts stand out.
+  const noteRow = (note: Note, time: number, soon: boolean) => {
+    const part = partOf(note, project);
+    const mine = me && part ? (partHas(part, me, project) ? " is-mine" : " not-mine") : "";
+    return (
+      <li key={`${note.id}:${time}`} className={`prompter-note note-${note.on}${soon ? " soon" : ""}${part ? " has-part" : ""}${mine}`} style={part ? ({ "--part": partColor(part, project) } as React.CSSProperties) : undefined}>
+        <span className="prompter-note-where">{note.on === "lyric" ? "♪" : `${blockAt(blocks, time) === block ? "" : "next "}`}{note.on === "count" ? countOf(blocks, time) : ""}</span>
+        {part && <span className="prompter-part">{partLabel(part, project)}:</span>}
+        {note.text}
+      </li>
+    );
+  };
+  const rippleRows = (b: Block | undefined, soon: boolean) =>
+    ripples.filter((r) => b && r.blockKey === b.key && !r.repeat).map((r) => {
+      const counts = rippleCounts(r.ripple, project);
+      const mine = me ? counts.find((c) => c.dancer.id === me) : undefined;
+      return (
+        <li key={`${r.ripple.id}:${r.time}`} className={`prompter-note prompter-ripple${soon ? " soon" : ""}${me ? (mine ? " is-mine" : " not-mine") : ""}`} style={{ "--part": "#ff8a8a" } as React.CSSProperties}>
+          <span className="prompter-part">{soon ? "Next: ripple" : "Ripple"}:</span>
+          {r.ripple.text}
+          {mine && <span className="prompter-you">You: {mine.count}</span>}
+          <span className="prompter-ripple-order"> ({counts.map((c) => `${c.dancer.name.trim() || "?"} ${c.count}`).join(", ")})</span>
+        </li>
+      );
+    });
+  const rippleNow = rippleRows(block, false);
+  const rippleNext = rippleRows(next, true);
 
   return (
     <aside className="prompter" aria-live="off">
@@ -39,9 +65,11 @@ export function Prompter({ project, blocks, time, draft }: { project: Project; b
       <p className={`prompter-lyric${line?.text ? "" : " quiet"}`}>{line?.text || "♪"}</p>
       {nextLine && <p className="prompter-next">{nextLine.text}</p>}
       {draft}
-      {(now.length > 0 || upcoming.length > 0) && (
+      {(now.length > 0 || upcoming.length > 0 || rippleNow.length > 0 || rippleNext.length > 0) && (
         <ul className="prompter-notes">
+          {rippleNow}
           {now.map((p) => noteRow(p.note, p.time, false))}
+          {rippleNext}
           {upcoming.map((p) => noteRow(p.note, p.time, true))}
         </ul>
       )}

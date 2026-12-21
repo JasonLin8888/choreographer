@@ -93,7 +93,7 @@ export async function importSongs(files: File[], existingSeconds: number, onProg
 export async function removeSource(project: Project, sourceId: string): Promise<Project> {
   const source = project.sources.find((s) => s.id === sourceId);
   if (source) await deleteFile(source.fileKey);
-  return { ...project, sources: project.sources.filter((s) => s.id !== sourceId), clips: project.clips.filter((c) => c.sourceId !== sourceId), notes: project.notes.filter((n) => n.sourceId !== sourceId), formations: project.formations.filter((f) => f.sourceId !== sourceId) };
+  return { ...project, sources: project.sources.filter((s) => s.id !== sourceId), clips: project.clips.filter((c) => c.sourceId !== sourceId), notes: project.notes.filter((n) => n.sourceId !== sourceId), formations: project.formations.filter((f) => f.sourceId !== sourceId), ...(project.ripples ? { ripples: project.ripples.filter((r) => r.sourceId !== sourceId) } : {}) };
 }
 
 // A song placed on the timeline, trimmed to the part picked on the Music page.
