@@ -104,6 +104,34 @@ export function findOffset(video: AudioBuffer, cut: AudioBuffer): SyncResult {
 // real rehearsal videos against the wrong song: match 0.09 to 0.2; the right song: 0.86 and up).
 export const trusted = (r: SyncResult) => r.confidence >= 4 && r.match >= 0.3;
 
+// The video's sound. The browser reads most phone videos directly; when it can't (some phones add a second audio
+// track in a format browsers don't play, like spatial audio, and the browser may pick that one) or what it reads is
+// silent, ffmpeg (the export engine) pulls each audio track out as plain WAV and the first one with sound is used.
 export async function decodeVideoAudio(blob: Blob, ctx: BaseAudioContext) {
-  return ctx.decodeAudioData(await blob.arrayBuffer());
+  let direct: AudioBuffer | null = null;
+  try {
+    direct = await ctx.decodeAudioData(await blob.arrayBuffer());
+    if (!isSilent(direct)) return direct;
+  } catch {
+    // fall through to ffmpeg
+  }
+  const { extractAudioTracks } = await import("./exportVideo");
+  for await (const wav of extractAudioTracks(blob)) {
+    try {
+      const sound = await ctx.decodeAudioData(wav.buffer as ArrayBuffer);
+      if (!isSilent(sound)) return sound;
+    } catch {
+      // try the next track
+    }
+  }
+  if (direct) return direct; // really silent
+  throw new Error("Couldn't read this video's sound");
+}
+
+function isSilent(b: AudioBuffer) {
+  for (let c = 0; c < b.numberOfChannels; c++) {
+    const d = b.getChannelData(c);
+    for (let i = 0; i < d.length; i += 31) if (Math.abs(d[i]) > 0.0005) return false;
+  }
+  return true;
 }

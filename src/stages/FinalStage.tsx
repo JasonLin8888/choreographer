@@ -111,6 +111,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [videoSound, setVideoSound] = useState<AudioBuffer | null>(null);
+  const [soundState, setSoundState] = useState<"reading" | "ready" | "failed">("reading");
   const [cut, setCut] = useState<AudioBuffer | null>(null);
   const duration = take?.duration ?? 0;
   const thumbs = useThumbnails(url, duration);
@@ -122,6 +123,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
     let made: string | null = null;
     let cancelled = false;
     setVideoSound(null);
+    setSoundState("reading");
     setFetching(null);
     void getMedia(take, (f) => !cancelled && setFetching(f)).then(async (file) => {
       setFetching(null);
@@ -139,9 +141,12 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
       }
       try {
         const sound = await decodeVideoAudio(file, engine.context());
-        if (!cancelled) setVideoSound(sound);
+        if (!cancelled) {
+          setVideoSound(sound);
+          setSoundState("ready");
+        }
       } catch {
-        // no sound track: the video's own sound is silence
+        if (!cancelled) setSoundState("failed"); // no sound track, or one nothing here can read
       }
     }).catch((e) => !cancelled && setNotice(`Couldn't download ${take.name} from Drive: ${e instanceof Error ? e.message : e}`));
     return () => {
@@ -503,6 +508,8 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
                 <button aria-pressed={sound === "music"} disabled={!hasMusic} onClick={() => setEdit((e) => ({ ...e, sound: "music" }))}>Clean music cut</button>
                 <button aria-pressed={sound === "video"} onClick={() => setEdit((e) => ({ ...e, sound: "video" }))}>Video's sound</button>
               </div>
+              {sound === "video" && soundState === "reading" && <p className="muted small">Reading the video's sound… (a long video takes a moment; it plays silently until then)</p>}
+              {sound === "video" && soundState === "failed" && <p className="muted small">Groovy couldn't read this video's sound, so it plays silently. Use the clean music cut, or try the video saved again from your phone's camera roll.</p>}
               {!hasMusic && <p className="muted small">There's no music cut yet. <button className="link" onClick={onEditCut}>Make one</button> to swap it in.</p>}
               {sound === "music" && hasMusic && (
                 <>

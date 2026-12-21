@@ -31,6 +31,27 @@ export function cancelExport() {
   instance = null;
 }
 
+// Each audio track of a video as a 48 kHz stereo WAV (for videos whose sound the browser can't read itself).
+export async function* extractAudioTracks(video: Blob, maxTracks = 4): AsyncGenerator<Uint8Array> {
+  const f = await ffmpeg();
+  try {
+    await f.writeFile("probe-in", new Uint8Array(await video.arrayBuffer()));
+    for (let i = 0; i < maxTracks; i++) {
+      const code = await f.exec(["-v", "error", "-i", "probe-in", "-map", `0:a:${i}`, "-vn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", "-y", "probe.wav"]);
+      if (code !== 0) {
+        await f.deleteFile("probe.wav").catch(() => {});
+        if (i > 0) break; // no more tracks
+        continue;
+      }
+      const data = await f.readFile("probe.wav");
+      await f.deleteFile("probe.wav").catch(() => {});
+      if (data instanceof Uint8Array && data.length > 1000) yield data;
+    }
+  } finally {
+    for (const name of ["probe-in", "probe.wav"]) await f.deleteFile(name).catch(() => {});
+  }
+}
+
 export interface ExportOptions {
   video: Blob;
   segments: Segment[];
