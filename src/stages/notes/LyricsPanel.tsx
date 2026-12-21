@@ -6,6 +6,8 @@ import { useProject } from "../../lib/store";
 import type { Lyrics, Project, Source } from "../../lib/types";
 import { formatTime } from "../../lib/util";
 import { changeLyrics, heardSongTime, linesInCut, playFrom, shiftLyrics } from "./lyricActions";
+import { PhraseSuggestion } from "./PhraseSuggestion";
+import { WordTiming } from "./WordTiming";
 
 // Lyrics for each song: found on LRCLIB, pasted in, or timed by tapping along. A small offset lines LRCLIB's timing up
 // with this particular file (a different release, or a music video's intro, can start a moment earlier or later).
@@ -198,6 +200,8 @@ function SongLyrics({ source, inCut, focus }: { source: Source; inCut: boolean; 
           <OffsetNudges sourceId={source.id} />
         </div>
       )}
+      {lyrics && !lyrics.instrumental && timed > 0 && !mode && <PhraseSuggestion source={source} />}
+      {lyrics && !lyrics.instrumental && timed > 0 && inCut && !mode && <WordTiming project={project} source={source} lyrics={lyrics} />}
 
       {!mode && (
         <div className="row lyrics-actions">
@@ -274,7 +278,13 @@ function SongLyrics({ source, inCut, focus }: { source: Source; inCut: boolean; 
               onClick={() => {
                 const parsed = parseEdited(mode.text);
                 // A line without a time is kept untimed, so it can be tapped in.
-                setLyrics({ ...lyrics, lines: parsed.lines, synced: parsed.synced, offset: 0 });
+                // Lines whose words didn't change keep their word timing (moved by the offset, now worked into the times).
+                const kept = new Map(lyrics.lines.filter((l) => l.words?.text === l.text).map((l) => [l.text, l.words!] as const));
+                const lines = parsed.lines.map((l) => {
+                  const w = kept.get(l.text);
+                  return w ? { ...l, words: { ...w, times: w.times.map(([a, b]) => [a + lyrics.offset, b + lyrics.offset] as [number, number]) } } : l;
+                });
+                setLyrics({ ...lyrics, lines, synced: parsed.synced, offset: 0 });
                 setMode(null);
               }}
             >

@@ -24,6 +24,9 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - The cut laid out as a column of 8-counts (or 6s or 4s), numbered straight through the piece, with the lyrics sung in each. It scrolls along with the music like Spotify's lyrics ("Follow music"); click any count or lyric to jump there.
    - Notes pinned to a count go in the left margin, notes pinned to a lyric in the right margin, like comments in Google Docs, with your name on them. Double-click a count or lyric, use the + beside a lyric, or press N (count) or L (lyric) at the playhead while the music plays.
    - Lyrics are looked up on LRCLIB automatically (matching the song's length), or searched, pasted (plain or LRC), and nudged earlier or later. Plain lyrics can be timed by tapping T as each line starts.
+   - Karaoke: the line being sung lights up word by word. "Time the words" listens to the song on this computer (Whisper small in the browser, about 250 MB the first time) and matches what it hears to the known lyrics, so held words and pauses light up on time; "Tap the words" times a line by hand at 0.25×–1×. Without word times, the speed is learned from the song's own line spacing.
+   - Lyrics shown as the original, romanized (Korean, Japanese, Chinese) and/or a pasted translation; edited like text, one line or all at once.
+   - The 8-counts follow the lyrics: Groovy suggests where count 1 is (and whether the tempo is double) from where the lines start; "Start an 8-count here" on any line; a line starting just before a count 1 goes in the 8-count it leads into.
    - Notes point at a moment in the original song, so they stay put when the cut changes; notes on parts cut out are kept in a list at the bottom.
    - A count strip above the player shows the next few counts, and playback goes from 0.25× to 2× without changing pitch.
 
@@ -57,7 +60,8 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - Trim and cut: split (S) where the dancers stopped, click the stop and cut it out (⌫), drag a part's ends, or trim to the playhead (I / O). The strip shows the whole video as pictures, with gold lines where each 8-count starts in the music; cut-out stretches can be put back. Playing skips what's cut out.
    - If the dancers restarted the music, each part can be lined up with the music on its own (by sound, or a count or 0.1 s at a time).
    - Color looks (Bright, Warm stage, Cool, Vivid, Moody, Soft, Black & white) and sliders for brightness, contrast, color and warmth; hold a button to see before.
-   - Export an MP4 (720p, 1080p, or the original size), made in the browser by ffmpeg.wasm. Its 31 MB engine comes with the app and loads on the first export.
+   - Effects that follow the dancers' bodies (MediaPipe Pose, up to 6 dancers, in the browser): Glow skeleton, Trails, Sparkles and Connect, with a color, a strength and a time range. The poses are found once per video (about 13 MB to download the first time) and kept on this computer; the effect is burned into the export.
+   - Export an MP4 (720p, 1080p, or the original size), made in the browser by ffmpeg.wasm. Its 31 MB engine comes with the app and loads on the first export. It can also be saved to Drive.
 
 10. **Google Drive** (sharing, part 1):
    - Sign in with Google (the Drive button at the top). A small sign-in server keeps you signed in until you sign out and quietly renews Drive access every hour.

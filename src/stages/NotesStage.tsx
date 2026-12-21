@@ -4,9 +4,9 @@ import { Transport, usePlayhead } from "../components/Transport";
 import { engine } from "../lib/audio/engine";
 import { authorFor, getAuthor, setAuthor } from "../lib/author";
 import { activeClipAt, countAt, timelineDuration } from "../lib/counts";
-import { bestMatch, karaokeParts, lyricsFromResult, searchLrclib, searchPhrase, singingTime } from "../lib/lyrics";
+import { bestMatch, karaokeParts, lyricsFromResult, searchLrclib, searchPhrase, singingTime, syllableSeconds } from "../lib/lyrics";
 import { needsDictionary, romanizeLines } from "../lib/romanize";
-import { blockAt, blockLabel, buildScript, lineAt, placeNotes, songMomentAt, type Block, type PlacedNote, type ScriptLine } from "../lib/script";
+import { blockAt, blockLabel, buildScript, lineAt, lyricBlockAt, placeNotes, songMomentAt, type Block, type PlacedNote, type ScriptLine } from "../lib/script";
 import { useProject } from "../lib/store";
 import { canEdit } from "../lib/cloud";
 import { useGoogle } from "../lib/google/auth";
@@ -18,6 +18,8 @@ import { CountStrip } from "./notes/CountStrip";
 import { LyricsPanel, type LyricsFocus } from "./notes/LyricsPanel";
 import { LyricsCheck, needsCheck, songsToCheck } from "./notes/LyricsCheck";
 import { LyricEditor } from "./notes/LyricEditor";
+import { heardWordTimes } from "../lib/hearWords";
+import { partFill } from "../lib/wordTiming";
 import "./notes/notes.css";
 import { DraftCard, NoteCard } from "./notes/NoteCard";
 
@@ -54,6 +56,7 @@ const NO_EXTRAS = new Map<string, LineExtras>();
 interface Karaoke {
   key: string;
   progress: number;
+  fill?: number[]; // how far each part of the line's words is sung (0 to 1), when the line's words are timed
 }
 
 // Which line is being edited: the clip it's heard in, and its place in the song's lyrics.
@@ -94,12 +97,14 @@ function useRomanized(project: Project, on: boolean) {
 }
 
 // The words of the line being sung, lit up as far as the singing has got.
-function KaraokeText({ text, progress }: { text: string; progress: number }) {
+function KaraokeText({ text, progress, fill }: { text: string; progress: number; fill?: number[] }) {
   const parts = useMemo(() => karaokeParts(text), [text]);
+  // With word timing, each part fills by its own times; otherwise by its share of the line.
+  const timed = fill?.length === parts.length;
   return (
     <span className="karaoke" style={{ "--p": progress } as React.CSSProperties}>
       {parts.map((part, i) => (
-        <span key={i} style={{ "--a": part.from, "--d": Math.max(0.001, part.to - part.from) } as React.CSSProperties}>{part.text}</span>
+        <span key={i} style={(timed ? { "--p": fill![i], "--a": 0, "--d": 1 } : { "--a": part.from, "--d": Math.max(0.001, part.to - part.from) }) as unknown as React.CSSProperties}>{part.text}</span>
       ))}
     </span>
   );
@@ -273,7 +278,7 @@ const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow,
                     onClick={() => actions.seek(line.time)}
                     onDoubleClick={() => (powers.edit || powers.suggest) && actions.addNote("lyric", line.time)}
                   >
-                    {showMain && <span className="lyric-main">{now && main ? <KaraokeText text={main} progress={karaoke!.progress} /> : main || "♪"}</span>}
+                    {showMain && <span className="lyric-main">{now && main ? <KaraokeText text={main} progress={karaoke!.progress} fill={main === line.text ? karaoke!.fill : undefined} /> : main || "♪"}</span>}
                     {view.original && roman && <span className="lyric-roman">{roman}</span>}
                     {translation && <span className="lyric-translation">{translation}</span>}
                   </button>
@@ -363,7 +368,15 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
   const allLines = useMemo(() => blocks.flatMap((b) => b.lines), [blocks]);
   const lineBlock = useMemo(() => new Map(blocks.flatMap((b) => b.lines.map((l) => [l.key, b.key] as const))), [blocks]);
   const nowLine = lineAt(allLines, heard);
-  const karaoke: Karaoke | null = nowLine ? { key: nowLine.key, progress: Math.min(1, Math.max(0, (heard - nowLine.time) / singingTime(nowLine.text, nowLine.end - nowLine.time))) } : null;
+  const karaoke: Karaoke | null = nowLine ? { key: nowLine.key, progress: Math.min(1, Math.max(0, (heard - nowLine.time) / singingTime(nowLine.text, nowLine.end - nowLine.time, syllableSeconds(project.sources.find((s) => s.id === nowLine.sourceId)?.lyrics)))) } : null;
+  // Words timed by listening or tapping light up as they're sung.
+  const nowSource = nowLine ? project.sources.find((s) => s.id === nowLine.sourceId) : undefined;
+  const nowWords = nowLine && nowSource?.lyrics?.lines[nowLine.index] ? heardWordTimes(nowSource.lyrics, nowSource.lyrics.lines[nowLine.index]) : null;
+  if (karaoke && nowLine && nowWords) {
+    const moment = songMomentAt(project, heard);
+    const at = moment?.sourceId === nowLine.sourceId ? moment.songTime : nowLine.songTime + (heard - nowLine.time);
+    karaoke.fill = partFill(nowWords, at);
+  }
   const karaokeBlock = nowLine ? lineBlock.get(nowLine.key) : undefined;
 
   const { roman, loadingDictionary } = useRomanized(project, view.romanized);
@@ -536,7 +549,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
     if (songs.some(needsCheck)) setCheckOpen(true);
   }, [project, lookingUp, lookup, powers.edit]);
 
-  const draftBlock = draft ? blockAt(blocks, draft.time) : undefined;
+  const draftBlock = draft ? (draft.on === "lyric" ? lyricBlockAt : blockAt)(blocks, draft.time) : undefined;
   const lyricCount = project.sources.filter((s) => s.lyrics?.lines.some((l) => l.time >= 0) && project.clips.some((c) => c.sourceId === s.id)).length;
   const hasTranslation = project.sources.some((s) => s.lyrics?.translation?.some(Boolean));
   const songsInCut = new Set(project.clips.map((c) => c.sourceId)).size;

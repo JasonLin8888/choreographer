@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { engine } from "../../lib/audio/engine";
 import { untimedCount } from "../../lib/lyrics";
 import type { Project, Source } from "../../lib/types";
 import { changeLyrics, linesInCut, playFrom } from "./lyricActions";
 import { LineUp, OffsetNudges, offsetLabel } from "./LyricsPanel";
+import { PhraseSuggestion } from "./PhraseSuggestion";
 
 // "Check the lyrics": shown when the Notes page opens and a song in the cut has no lyrics, or lyrics nobody has
 // checked yet. Lyrics found online are usually right, but their timing can be off for a different release of the
@@ -39,6 +40,13 @@ interface Props {
 export function LyricsCheck({ project, onOpen, onClose, onChecking }: Props) {
   const [checking, setChecking] = useState<string | null>(null);
   const [lineUp, setLineUp] = useState<{ line: number; warning: string | null; moved: number | null } | null>(null);
+  // Esc closes the list (like Skip); while a song is being checked, its own bar handles the keys.
+  useEffect(() => {
+    if (checking) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [checking, onClose]);
   const songs = songsToCheck(project);
   const allDone = songs.every((s) => !needsCheck(s));
 
@@ -80,6 +88,7 @@ export function LyricsCheck({ project, onOpen, onClose, onChecking }: Props) {
             <button className="btn btn-sm" title="Tap once when a line starts, and all the lyrics move to match" onClick={() => setLineUp({ line: 0, warning: null, moved: null })}>Line up by tapping</button>
           </div>
         )}
+        {!lineUp && <PhraseSuggestion source={source} />}
         <div className="row lyrics-check-foot">
           <button className="btn btn-sm btn-ghost" onClick={() => check(null)}>Back to the list</button>
           <span className="grow" />
@@ -107,6 +116,7 @@ export function LyricsCheck({ project, onOpen, onClose, onChecking }: Props) {
                 <div className="grow">
                   <strong>{s.name}</strong>
                   <span className={`small ${st.ok ? "ok-text" : "muted"}`}>{st.ok ? "✓ " : ""}{st.text}</span>
+                  {timed && <PhraseSuggestion source={s} />}
                 </div>
                 <div className="row">
                   {timed && <button className={`btn btn-sm${l.checked ? "" : " btn-primary"}`} onClick={() => check(s.id)}><Icon name="play" size={13} /> Check timing</button>}

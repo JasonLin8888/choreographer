@@ -139,11 +139,37 @@ export function karaokeParts(text: string) {
   });
 }
 
-// About how long a line takes to sing (seconds), for lighting it up: roughly a third of a second a syllable, never
-// longer than the time until the next line.
-export function singingTime(text: string, until: number) {
-  const syllables = karaokeParts(text).reduce((sum, p) => sum + weight(p.text), 0);
-  return Math.max(0.3, Math.min(until * 0.95, Math.max(1, syllables * 0.32 + 0.3)));
+const syllablesIn = (text: string) => karaokeParts(text).reduce((sum, p) => sum + weight(p.text), 0);
+
+// How fast a song is sung, in seconds a syllable, learned from its own lyrics: for each line, the time until the next
+// line divided by its syllables. Lines followed by a pause give too long a time, so a low percentile is taken (lines
+// sung back to back). Kept per lyrics object, so it's worked out again only when the lyrics change.
+const DEFAULT_SYLLABLE = 0.32;
+const syllableCache = new WeakMap<Lyrics, number>();
+export function syllableSeconds(lyrics: Lyrics | null | undefined) {
+  if (!lyrics) return DEFAULT_SYLLABLE;
+  const cached = syllableCache.get(lyrics);
+  if (cached !== undefined) return cached;
+  const timed = timedLines(lyrics);
+  const rates: number[] = [];
+  timed.forEach((l, i) => {
+    const next = timed[i + 1];
+    const syllables = syllablesIn(l.line.text);
+    // Short lines (a "yeah", an "oh") say little about the pace.
+    if (!next || syllables < 3) return;
+    const gap = next.songTime - l.songTime;
+    if (gap > 0.3) rates.push(gap / syllables);
+  });
+  rates.sort((a, b) => a - b);
+  const value = rates.length >= 4 ? Math.min(0.5, Math.max(0.12, rates[Math.floor(rates.length * 0.3)])) : DEFAULT_SYLLABLE;
+  syllableCache.set(lyrics, value);
+  return value;
+}
+
+// About how long a line takes to sing (seconds), for lighting it up: its syllables at the song's pace (see
+// syllableSeconds), never longer than the time until the next line.
+export function singingTime(text: string, until: number, perSyllable = DEFAULT_SYLLABLE) {
+  return Math.max(0.3, Math.min(until * 0.95, Math.max(0.6, syllablesIn(text) * perSyllable)));
 }
 
 // The lyrics edited as text (see toLrc): a line with a [m:ss.xx] time gets that time, a line without one is kept

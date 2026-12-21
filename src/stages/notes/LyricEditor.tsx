@@ -4,7 +4,7 @@ import { lineTime, removeLine, setLineText, splitLine } from "../../lib/lyrics";
 import { useProject } from "../../lib/store";
 import type { ScriptLine } from "../../lib/script";
 import { formatTime } from "../../lib/util";
-import { changeLyrics, countsFrom, heardSongTime, moveLine, nextCountOne } from "./lyricActions";
+import { changeLyrics, countsFrom, heardSongTime, moveLine, nextCountOne, startPhraseAt } from "./lyricActions";
 
 // One lyric line being edited in the script: its words, and where it starts. Lyrics often run across 8-counts, so a
 // line can be split and the second part moved to the next 8-count, or a line can start at the playhead or a count
@@ -24,6 +24,7 @@ export function LyricEditor({ line, onMoved, onClose }: { line: ScriptLine; onMo
   }, []);
 
   const project = () => useProject.getState().project!;
+  const n = useProject((s) => s.project?.countsPerPhrase ?? 8);
   const lyrics = () => project().sources.find((s) => s.id === line.sourceId)?.lyrics;
   const start = () => {
     const l = lyrics();
@@ -97,6 +98,7 @@ export function LyricEditor({ line, onMoved, onClose }: { line: ScriptLine; onMo
       </div>
       <div className="lyric-editor-row">
         <button className="btn btn-sm" title="Put the cursor in the words first. The rest moves to a new line on the next 8-count." onClick={split}><Icon name="scissors" size={13} /> Split at cursor</button>
+        <button className="btn btn-sm" title={`Move this song's ${n}-counts so one starts on this line (the tempo stays the same)`} onClick={() => { saveText(); startPhraseAt(line.sourceId, start()); onClose(); }}>Start an {n}-count here</button>
         <button className="btn btn-sm btn-ghost btn-danger" title="Delete this line" onClick={() => { changeLyrics(line.sourceId, (l) => removeLine(l, line.index)); onClose(); }}><Icon name="trash" size={13} /> Delete line</button>
         <span className="grow" />
         <span className="muted small">Enter to save · Esc to cancel</span>

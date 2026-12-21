@@ -13,10 +13,13 @@ import { DrivePicker } from "./rehearsal/DrivePicker";
 import { useGoogle } from "../lib/google/auth";
 import { getMedia } from "../lib/media";
 import { useProject } from "../lib/store";
-import type { FinalEdit, Look, Segment, Take } from "../lib/types";
+import type { Effect, FinalEdit, Look, Segment, Take } from "../lib/types";
 import { clamp, formatPrecise, formatTime } from "../lib/util";
 import { decodeVideoAudio, trusted, videoDuration } from "../lib/video";
 import { EditStrip, useThumbnails } from "./final/EditStrip";
+import { EffectOverlay, EffectsPanel, usePoseTrack } from "./final/Effects";
+import { drawEffect } from "../lib/pose/effects";
+import { canEncodeOverlay, OVERLAY_FPS, renderOverlay } from "../lib/pose/overlayVideo";
 import { useLineUp } from "./video/LineUp";
 import { KeysHint } from "./video/KeysHint";
 
@@ -37,7 +40,7 @@ const SLIDERS: { key: keyof Omit<Look, "preset">; label: string }[] = [
 ];
 const KIND = { final: "Final recordings", undefined: "Takes from Record", rehearsal: "Rehearsal videos" } as const;
 
-type Exporting = { kind: "idle" } | { kind: "loading" } | { kind: "encoding"; progress: number } | { kind: "done"; url: string; blob: Blob; size: number; name: string } | { kind: "error"; message: string };
+type Exporting = { kind: "idle" } | { kind: "effect"; progress: number } | { kind: "loading" } | { kind: "encoding"; progress: number } | { kind: "done"; url: string; blob: Blob; size: number; name: string } | { kind: "error"; message: string };
 type DriveSave = { kind: "saving"; fraction: number } | { kind: "saved"; name: string } | { kind: "error"; message: string } | null;
 
 export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
@@ -111,6 +114,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
   const duration = take?.duration ?? 0;
   const thumbs = useThumbnails(url, duration);
   const [fetching, setFetching] = useState<number | null>(null); // downloading the video from Drive
+  const poses = usePoseTrack(take, blob);
 
   useEffect(() => {
     if (!take) return;
@@ -284,6 +288,13 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
   const setLook = (next: Look) => setEdit((e) => ({ ...e, look: next }));
   const lookDrag = useRef(false);
 
+  // ---- the effect that follows the dancers ----
+  const effect = edit?.effect ?? null;
+  const setEffect = (next: Effect | null, live = false) => {
+    if (live) useProject.getState().update((p) => (p.edit ? { ...p, edit: { ...p.edit, effect: next } } : p));
+    else setEdit((e) => ({ ...e, effect: next }));
+  };
+
   // ---- exporting ----
   const [size, setSize] = useState<number | null>(720);
   const [exporting, setExporting] = useState<Exporting>({ kind: "idle" });
@@ -298,17 +309,42 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
       setDriveSave({ kind: "error", message: e instanceof Error ? e.message : String(e) });
     }
   };
+  const exportRun = useRef(0); // which export is running (cancelling or starting another stops the effect's frames)
+  const withEffect = Boolean(effect && poses.track);
   const startExport = async (toDrive = false) => {
     if (!blob || !track || !edit) return;
     stop();
-    setExporting({ kind: ffmpegReady() ? "encoding" : "loading", progress: 0 } as Exporting);
+    const run = ++exportRun.current;
     try {
+      // The effect first: its frames, drawn at the export's size (at most 1080p; ffmpeg scales it to the video).
+      let overlay: { h264: Uint8Array; fps: number } | null = null;
+      const poseTrack = poses.track;
+      if (effect && poseTrack) {
+        if (!canEncodeOverlay()) throw new Error("This browser can't add the effect to the export. Try Chrome or Edge, or turn the effect off.");
+        setExporting({ kind: "effect", progress: 0 });
+        const vw = video.current?.videoWidth || poseTrack.width, vh = video.current?.videoHeight || poseTrack.height;
+        const h = Math.min(size ?? vh, vh, 1080);
+        const w = Math.round((h * vw) / vh);
+        const h264 = await renderOverlay({
+          width: w,
+          height: h,
+          seconds: total,
+          draw: (g, t) => drawEffect(g, poseTrack, effect, videoTimeAt(segments, t), { x: 0, y: 0, w: w - (w % 2), h: h - (h % 2) }),
+          onProgress: (progress) => exportRun.current === run && setExporting({ kind: "effect", progress }),
+          isCancelled: () => exportRun.current !== run,
+        });
+        if (!h264) return;
+        overlay = { h264, fps: OVERLAY_FPS };
+      }
+      if (exportRun.current !== run) return;
+      setExporting({ kind: ffmpegReady() ? "encoding" : "loading", progress: 0 } as Exporting);
       const out = await exportMp4({
         video: blob,
         segments,
         look,
         sound: track,
         height: size,
+        overlay,
         onStage: (stage) => setExporting((x) => (x.kind === "idle" ? x : stage === "loading" ? { kind: "loading" } : { kind: "encoding", progress: 0 })),
         onProgress: (progress) => setExporting((x) => (x.kind === "encoding" ? { kind: "encoding", progress } : x)),
       });
@@ -350,7 +386,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
 
   const total = editedLength(segments);
   const videos = project.takes;
-  const busy = exporting.kind === "loading" || exporting.kind === "encoding";
+  const busy = exporting.kind === "effect" || exporting.kind === "loading" || exporting.kind === "encoding";
 
   const picker = (
     <div className="final-picker">
@@ -401,6 +437,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
                     onClick={toggle}
                   />
                 )}
+                {url && <EffectOverlay video={video} track={poses.track} effect={effect} />}
                 {inGap && <div className="final-gap-note">Cut out</div>}
                 {where && <span className="rh-where">{where}</span>}
                 {compare && <span className="final-compare-note">Before</span>}
@@ -525,6 +562,8 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
               <button className="btn btn-sm" onPointerDown={() => setCompare(true)} onPointerUp={() => setCompare(false)} onPointerLeave={() => setCompare(false)} disabled={isPlain(look)}>Hold to see before</button>
             </section>
 
+            <EffectsPanel effect={effect} setEffect={setEffect} time={time} duration={duration} poses={poses} editor={editor} />
+
             <section className="panel-section">
               <h3>Export</h3>
               <div className="seg" role="group" aria-label="Size">
@@ -537,9 +576,9 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
                 </div>
               ) : (
                 <div className="export-progress">
-                  <div className="export-bar"><div style={{ width: `${exporting.kind === "encoding" ? exporting.progress * 100 : 0}%` }} /></div>
-                  <p className="muted small">{exporting.kind === "loading" ? "Loading the video engine (about 31 MB, only the first time)…" : `Making the video… ${Math.round(exporting.progress * 100)}%`}</p>
-                  <button className="btn btn-sm btn-ghost" onClick={() => { cancelExport(); setExporting({ kind: "idle" }); }}>Cancel</button>
+                  <div className="export-bar"><div style={{ width: `${exporting.kind === "encoding" || exporting.kind === "effect" ? exporting.progress * 100 : 0}%` }} /></div>
+                  <p className="muted small">{exporting.kind === "effect" ? `Drawing the effect… ${Math.round(exporting.progress * 100)}% (then the video)` : exporting.kind === "loading" ? "Loading the video engine (about 31 MB, only the first time)…" : `Making the video… ${Math.round(exporting.progress * 100)}%`}</p>
+                  <button className="btn btn-sm btn-ghost" onClick={() => { exportRun.current++; cancelExport(); setExporting({ kind: "idle" }); }}>Cancel</button>
                 </div>
               )}
               {exporting.kind === "done" && (
@@ -556,6 +595,8 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
               {exporting.kind === "error" && <p className="small export-error">{exporting.message}</p>}
               {!signedIn && <p className="muted small">Sign in with Google (the Drive button at the top) to save the video to Drive too.</p>}
               <p className="muted small">Made in this browser; it's only uploaded if you save it to Drive. Longer and bigger videos take a while.</p>
+              {effect && !withEffect && <p className="muted small">The effect isn't in the export until the dancers are found (under Effects).</p>}
+              {withEffect && <p className="muted small">The effect is drawn in first, then the video is made, so it takes a little longer.</p>}
             </section>
           </aside>
         )}

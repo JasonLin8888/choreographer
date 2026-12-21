@@ -38,6 +38,15 @@ export interface Source {
 export interface LyricLine {
   time: number;
   text: string;
+  words?: WordTimes; // when each word was sung (karaoke), found by listening or tapped
+}
+
+// When each part of a lyric line is sung: one [start, end] per part of karaokeParts(text), in the song's own seconds
+// like LyricLine.time (so the lyrics' offset applies to them too). Only used while the line's text is still `text`.
+export interface WordTimes {
+  text: string;
+  times: [number, number][];
+  by: "heard" | "tapped";
 }
 
 export interface Lyrics {
@@ -267,4 +276,14 @@ export interface FinalEdit {
   segments: Segment[];
   sound: "music" | "video"; // the clean music cut in place of the phone's sound, or the video's own sound
   look: Look;
+  effect?: Effect | null; // an effect that follows the dancers' bodies (none when missing)
+}
+
+// An effect drawn from the dancers' poses (found on this computer by MediaPipe; the poses aren't synced, only this).
+export interface Effect {
+  kind: "glow" | "trails" | "sparkles" | "connect";
+  strength: number; // 0 to 1
+  color: string; // a color, or "dancer" for a color per dancer
+  from?: number; // the video's own seconds; missing: from the start
+  to?: number; // missing: to the end
 }

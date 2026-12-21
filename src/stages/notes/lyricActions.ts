@@ -65,6 +65,22 @@ export function nextCountOne(project: Project, sourceId: string, songTime: numbe
   return source.count1 + Math.floor((songTime - source.count1) / step + 1 + 1e-6) * step;
 }
 
+// Make the beat nearest a moment in a song a count 1, keeping the tempo: every 8-count (or 6 or 4) of the song moves to
+// start there. Snaps to the song's beat, since a line's time is often a little off the beat it's sung on. count1 is
+// walked back by whole phrases to near the song's start, like the detected one (any count 1 gives the same counts).
+export function startPhraseAt(sourceId: string, songTime: number) {
+  useProject.getState().commit((p) => {
+    const source = p.sources.find((s) => s.id === sourceId);
+    if (!source) return p;
+    const phrase = beatLength(source) * p.countsPerPhrase;
+    let count1 = beatTime(source, nearestBeatIndex(source, songTime));
+    while (count1 - phrase >= 0) count1 -= phrase;
+    count1 = Math.round(count1 * 1000) / 1000;
+    if (Math.abs(count1 - source.count1) < 1e-3) return p;
+    return { ...p, sources: p.sources.map((s) => (s.id === sourceId ? { ...s, count1 } : s)) };
+  });
+}
+
 // The moment heard right now in a song, if the cut is playing that song (allowing for the speakers' delay).
 export function heardSongTime(project: Project, sourceId: string) {
   const at = engine.position() - (engine.playing ? engine.latency() : 0);

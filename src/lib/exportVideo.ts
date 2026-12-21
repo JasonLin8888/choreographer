@@ -37,11 +37,12 @@ export interface ExportOptions {
   look: Look;
   sound: AudioBuffer;
   height: number | null; // e.g. 720; null keeps the video's size
+  overlay?: { h264: Uint8Array; fps: number } | null; // an effect, blended on with "screen" (see lib/pose/overlayVideo.ts)
   onStage: (stage: "loading" | "encoding") => void;
   onProgress: (fraction: number) => void;
 }
 
-export async function exportMp4({ video, segments, look, sound, height, onStage, onProgress }: ExportOptions): Promise<Blob> {
+export async function exportMp4({ video, segments, look, sound, height, overlay, onStage, onProgress }: ExportOptions): Promise<Blob> {
   onStage("loading");
   const f = await ffmpeg();
   onStage("encoding");
@@ -54,14 +55,20 @@ export async function exportMp4({ video, segments, look, sound, height, onStage,
   try {
     await f.writeFile("input", new Uint8Array(await video.arrayBuffer()));
     await f.writeFile("sound.wav", new Uint8Array(await encodeWav(sound).arrayBuffer()));
+    if (overlay) await f.writeFile("fx.h264", overlay.h264);
     const parts = segments.map((s, i) => `[0:v]trim=start=${s.in.toFixed(3)}:end=${s.out.toFixed(3)},setpts=PTS-STARTPTS[v${i}]`);
     const joined = segments.length > 1 ? `${segments.map((_, i) => `[v${i}]`).join("")}concat=n=${segments.length}:v=1:a=0[cut]` : "";
     const size = height ? `scale=-2:'min(${height},ih)'` : "scale=trunc(iw/2)*2:trunc(ih/2)*2";
     const color = ffmpegLook(look);
-    const finish = `[${segments.length > 1 ? "cut" : "v0"}]${[color, size, "format=yuv420p"].filter(Boolean).join(",")}[out]`;
+    const base = `[${segments.length > 1 ? "cut" : "v0"}]${[color, size].filter(Boolean).join(",")}`;
+    // The effect is blended in RGB (screen in YUV would shift the colors), at the video's size.
+    const finish = overlay
+      ? `${base},format=gbrp[base];[2:v]format=gbrp[fx0];[fx0][base]scale2ref=w=main_w:h=main_h[fx][base2];[base2][fx]blend=all_mode=screen,format=yuv420p[out]`
+      : `${base},format=yuv420p[out]`;
     const graph = [...parts, joined, finish].filter(Boolean).join(";");
     const code = await f.exec([
       "-i", "input", "-i", "sound.wav",
+      ...(overlay ? ["-f", "h264", "-framerate", String(overlay.fps), "-i", "fx.h264"] : []),
       "-filter_complex", graph,
       "-map", "[out]", "-map", "1:a",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
@@ -75,6 +82,6 @@ export async function exportMp4({ video, segments, look, sound, height, onStage,
     return new Blob([data as Uint8Array<ArrayBuffer>], { type: "video/mp4" });
   } finally {
     f.off("log", onLog);
-    for (const name of ["input", "sound.wav", "out.mp4"]) await f.deleteFile(name).catch(() => {});
+    for (const name of ["input", "sound.wav", "fx.h264", "out.mp4"]) await f.deleteFile(name).catch(() => {});
   }
 }

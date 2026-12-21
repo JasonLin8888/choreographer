@@ -60,11 +60,26 @@ export function buildScript(project: Project): Block[] {
   // The first block starts at 0:00, even if the first beat comes a moment later.
   if (blocks.length) blocks[0].start = 0;
 
+  // A line that comes in a beat early (a pickup, sung on the 8 or the "and" before count 1) belongs to the 8-count it
+  // leads into, the way a choreographer hears it.
   for (const line of scriptLines(project)) {
-    const block = blockAt(blocks, line.time);
-    if (block) block.lines.push(line);
+    let block = blockAt(blocks, line.time);
+    if (!block) continue;
+    const next = blocks[blocks.indexOf(block) + 1];
+    const source = project.sources.find((s) => s.id === line.sourceId);
+    if (next && next.number !== null && next.clip.id === block.clip.id && source && next.start - line.time <= (60 / source.bpm) * 1.05 + 0.05) block = next;
+    block.lines.push(line);
   }
   return blocks;
+}
+
+// The block that holds a lyric moment: usually the one it falls in, or the next one if a line there starts as a pickup
+// at that moment (see buildScript).
+export function lyricBlockAt(blocks: Block[], time: number) {
+  const block = blockAt(blocks, time);
+  if (!block) return block;
+  const next = blocks[blocks.indexOf(block) + 1];
+  return next?.lines.some((l) => l.time < next.start - 0.05 && l.time <= time + 0.05 && time < l.end) ? next : block;
 }
 
 // Every lyric line heard in the cut, in timeline order. Lyrics are in the song's own time, so a song trimmed to start
@@ -121,7 +136,7 @@ export function placeNotes(project: Project, blocks: Block[]) {
     const times = occurrences(project, note.sourceId, note.songTime);
     if (!times.length) outside.push(note);
     times.forEach((time, i) => {
-      const block = blockAt(blocks, time);
+      const block = note.on === "lyric" ? lyricBlockAt(blocks, time) : blockAt(blocks, time);
       if (!block) return;
       const line = note.on === "lyric" ? block.lines.filter((l) => l.time <= time + 0.05).pop() : undefined;
       placed.push({ note, time, blockKey: block.key, lineKey: line?.key, repeat: i > 0 });
