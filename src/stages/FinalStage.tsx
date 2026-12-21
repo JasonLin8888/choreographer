@@ -445,8 +445,8 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
               </div>
               <div className="record-controls" data-tour="final-tools">
                 <button className="play-btn" title={playing ? "Pause (Space)" : "Play (Space)"} aria-label={playing ? "Pause (Space)" : "Play (Space)"} aria-keyshortcuts="Space" onClick={toggle} disabled={!track}><Icon name={playing ? "pause" : "play"} /></button>
-                <span className="time">{formatTime(editedTimeAt(segments, time))} / {formatTime(total)}</span>
-                <span className="muted small">{segments.length > 1 ? `${segments.length} parts` : "1 part"} · at {formatPrecise(time)} in the video</span>
+                <span className="time final-time">{formatTime(editedTimeAt(segments, time))} / {formatTime(total)}</span>
+                <span className="muted small final-where">{segments.length > 1 ? `${segments.length} parts` : "1 part"} · at {formatPrecise(time)} in the video</span>
                 <span className="grow" />
                 <button className="btn btn-sm" onClick={() => setSegments((s) => split(s, time))} title="Split the part at the playhead (S)"><Icon name="scissors" size={15} /> Split <kbd>S</kbd></button>
                 <button className="btn btn-sm" onClick={() => setSegments((s) => trimAt(s, time, false))} title="Cut everything before the playhead (I)">Start here <kbd>I</kbd></button>
