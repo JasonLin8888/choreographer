@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
+import { Info } from "../components/Info";
 import { Transport, usePlayhead } from "../components/Transport";
 import { engine } from "../lib/audio/engine";
 import { PALETTE, arrangeRows, clampSpot, dancerLabels, isOnstage, moveStart, nextColor, onstageCount, phaseAt, shiftByCounts, shownAt, stageSizeOf, timeFormations, transitionTooLong, type Phase, type StageSize, type TimedFormation } from "../lib/blocking";
@@ -248,27 +249,30 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
   return (
     <main className="stage blocking-stage">
       <div className="toolbar">
-        {canChange && <button className="btn btn-sm btn-primary" onClick={addFormation} title={playing ? "Pause and add a formation at the playhead" : "Add a formation at the playhead"}>
+        {canChange && <button className="btn btn-sm btn-primary" data-tour="blocking-add-formation" onClick={addFormation} title={playing ? "Pause and add a formation at the playhead" : "Add a formation at the playhead"}>
           <Icon name="plus" size={15} /> Formation at playhead
         </button>}
-        {canChange && <div className="seg" role="group" aria-label="New formations snap to">
+        {canChange && <div className="seg" role="group" aria-label="New formations snap to" data-tour="blocking-snap">
           <span className="seg-label">Snap to</span>
           <button aria-pressed={onCountOne} onClick={() => setOnCountOne(true)}>count 1</button>
           <button aria-pressed={!onCountOne} onClick={() => setOnCountOne(false)}>any count</button>
         </div>}
+        {canChange && <Info>Where a new formation lands in the music. "count 1" puts it on the start of an 8-count; "any count" lets it start on any count, for hits off the 1.</Info>}
         {canChange && <div className="seg" role="group" aria-label="Grid">
           <span className="seg-label">Grid</span>
           {([[1, "1", "A grid line every square; dancers snap to it"], [0.5, "½", "A grid line every half square; dancers snap to it"], [0, "off", "No grid: dancers go exactly where you drop them"]] as const).map(([v, l, tip]) => (
             <button key={l} aria-pressed={snapStep === v} title={tip} onClick={() => setSnapStep(v)}>{l}</button>
           ))}
         </div>}
-        {canChange && <StageSizeControl size={project.stageSize} onChange={(stageSize) => commit((p) => ({ ...p, stageSize }))} />}
+        {canChange && <Info>How far apart the grid lines are. Dancers snap to them when you drop them, so lines and spacing come out even. Turn it off to place dancers freely.</Info>}
+        {canChange && <span className="stage-size-wrap" data-tour="blocking-size" style={{ display: "inline-flex", alignItems: "center" }}><StageSizeControl size={project.stageSize} onChange={(stageSize) => commit((p) => ({ ...p, stageSize }))} /><Info>The stage's width and depth in grid squares. Set it to match your real floor (a square is often a meter) so spacing on screen matches the room.</Info></span>}
         <button className={`toggle${showNames ? " toggle-on" : ""}`} aria-pressed={showNames} onClick={() => setShowNames(!showNames)}>Names</button>
-        <div className="seg" role="group" aria-label="Paths">
+        <div className="seg" role="group" aria-label="Paths" data-tour="blocking-paths">
           <span className="seg-label">Paths</span>
           <button aria-pressed={planned} onClick={() => setPlanned(true)} title="Curve and stagger paths so dancers don't run into each other">planned</button>
           <button aria-pressed={!planned} onClick={() => setPlanned(false)}>straight</button>
         </div>
+        <Info>"planned" curves paths or starts a dancer a count or two late so no one runs into anyone. "straight" shows each dancer walking in a straight line.</Info>
         <button className={`toggle${showPaths ? " toggle-on" : ""}`} aria-pressed={showPaths} onClick={() => setShowPaths(!showPaths)}>Show paths</button>
         {myDancer && <button className={`toggle${highlightMe ? " toggle-on" : ""}`} aria-pressed={highlightMe} onClick={() => setHighlightMe(!highlightMe)} title="Pick yourself out on the stage">Highlight me</button>}
         <span className="toolbar-hint small muted">{canChange ? <>Drag dancers · shift-click or drag a box to pick several · drag to the wings to take offstage</> : "View only: click a dancer to pick them out"}</span>
@@ -301,14 +305,14 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
           }))}
         />
 
-        <div className="stage-wrap">
+        <div className="stage-wrap" data-tour="blocking-stage">
           <LiveStage project={project} timed={timed} plans={plans} size={size} dancers={project.dancers} labels={labels} editable={editable} selected={selected} snapStep={snapStep} grid={snapStep} showNames={showNames} paths={focusMe ? pathsShown.filter((x) => x.id === focusMe) : pathsShown} flagged={flagged} focus={focusMe} onSelect={setSelected} onDrop={setSpots} />
           {!project.dancers.length && <p className="stage-hint">Add your dancers on the left to get started.</p>}
           {!!project.dancers.length && !timed.length && canChange && <p className="stage-hint">Drag dancers from the wings onto the stage to start <strong>Formation 1</strong>.</p>}
           {canChange && phase.kind === "move" && !playing && <p className="stage-hint">Dancers are moving here. Go to a formation (◆ below) to move them.</p>}
         </div>
 
-        <aside className="formation-panel" aria-label="Formation">
+        <aside className="formation-panel" aria-label="Formation" data-tour="blocking-formation">
           {target ? (
             <>
               <header className="panel-head">
@@ -354,8 +358,8 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
               <FormationVersions formation={target.formation} canRestore={canChange} />
 
               {targetIndex > 0 && (
-                <section className="panel-section">
-                  <h4>Transition into it</h4>
+                <section className="panel-section" data-tour="blocking-transition">
+                  <h4>Transition into it <Info>How many counts dancers take to walk into this formation, ending on the count it's set. "untimed" spreads the walk over all the time since the last formation.</Info></h4>
                   {canChange && <>
                     <div className="seg" role="group" aria-label="Transition length in counts">
                       <span className="seg-label">Counts</span>
@@ -395,8 +399,8 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
               )}
 
               {plan && (
-                <section className="panel-section">
-                  <h4>Transition check</h4>
+                <section className="panel-section" data-tour="blocking-check">
+                  <h4>Transition check <Info>Groovy checks every walk into this formation: who bumps into whom, and who would have to run. Click a problem to pick those dancers and jump to that moment.</Info></h4>
                   {plan.warnings.length === 0 ? (
                     <p className="ok-text small">No one bumps into anyone, and no one has to rush.</p>
                   ) : (
@@ -422,6 +426,7 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
                   {planned && <p className="muted small">Paths curve or start a count or two late to keep dancers apart. Dashed lines show where each dancer goes.</p>}
                   {canChange && holding && phase.kind === "hold" && (
                     <>
+                      <div className="row">
                       <button className="btn btn-sm" title="Swap who stands where so everyone walks as little as possible" onClick={() => {
                         const prev = timed[targetIndex - 1].formation;
                         const ids = selected.size >= 2 ? [...selected] : Object.keys(target!.formation.spots);
@@ -434,6 +439,8 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
                           setWalkNote(`Swapped spots: ${(before - after).toFixed(1)} fewer squares of walking in all.`);
                         }
                       }}>Least walking{selected.size >= 2 ? ` (${selected.size} selected)` : ""}</button>
+                      <Info>Keeps the shape but swaps who stands in which spot, so everyone (or the dancers you picked) walks as little as possible from the last formation.</Info>
+                      </div>
                       {walkNote && <p className="muted small">{walkNote}</p>}
                     </>
                   )}
@@ -441,11 +448,11 @@ export default function BlockingStage({ onNext, onEditCut }: { onNext: () => voi
               )}
 
               {canChange && holding && selected.size > 0 && (
-                <section className="panel-section">
+                <section className="panel-section" data-tour="blocking-recolor">
                   <h4>{selected.size} selected</h4>
                   {selectedOn.length > 0 && (
                     <>
-                      <p className="muted small">Color in this formation only</p>
+                      <p className="muted small">Color in this formation only <Info>Recolor dancers just in this formation, to show who does different moves here (left vs right side, a canon). Their own color comes back in other formations.</Info></p>
                       <div className="palette inline">
                         {PALETTE.map((c) => <button key={c} className="swatch-sm" style={{ background: c }} aria-label={c} onClick={() => colorSelected(c)} />)}
                         <button className="btn btn-sm btn-ghost" onClick={() => colorSelected(undefined)}>Their own</button>
@@ -531,7 +538,7 @@ function ShortcutsHelp({ canChange }: { canChange: boolean }) {
     ["Esc", "Unpick everyone"],
   ];
   return (
-    <details className="keys-help">
+    <details className="keys-help" data-tour="blocking-shortcuts">
       <summary className="btn btn-sm btn-ghost" title="Keyboard shortcuts">Shortcuts</summary>
       <dl>
         {keys.map(([k, what]) => (

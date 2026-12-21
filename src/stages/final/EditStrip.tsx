@@ -95,7 +95,7 @@ export function EditStrip({ duration, segments, time, selectedId, thumbs, ticks,
   };
 
   return (
-    <div className="edit-strip-wrap">
+    <div className="edit-strip-wrap" data-tour="final-strip">
       <div
         ref={strip}
         className="edit-strip"

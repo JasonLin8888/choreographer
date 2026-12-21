@@ -22,6 +22,9 @@ import { heardWordTimes } from "../lib/hearWords";
 import { partFill } from "../lib/wordTiming";
 import "./notes/notes.css";
 import { DraftCard, NoteCard } from "./notes/NoteCard";
+import { Info } from "../components/Info";
+import { startTour } from "../components/Tour";
+import { useTour } from "../lib/tour";
 
 // Stage 3: notes for building the choreography. The music cut is laid out as a column of 8-counts with the lyrics sung
 // in each, scrolling along with the music like Spotify's lyrics. Notes pinned to a count go in the left margin, notes
@@ -179,6 +182,7 @@ interface RowProps {
   editingLine: EditingLine | null;
   view: LyricView;
   extras: Map<string, LineExtras>;
+  tourLine: string | null; // the first lyric line, which the tutorial points at (its pencil shows while it does)
 }
 
 interface RowActions {
@@ -193,7 +197,7 @@ interface RowActions {
   approve: (id: string) => void;
 }
 
-const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow, nowTime, notes, draft, editingId, author, showSong, actions, karaoke, editingLine, view, extras }: RowProps) {
+const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow, nowTime, notes, draft, editingId, author, showSong, actions, karaoke, editingLine, view, extras, tourLine }: RowProps) {
   const n = project.countsPerPhrase;
   const nowBeat = nowTime === null ? -1 : block.beats.reduce((found, beat, i) => (beat.time <= nowTime + 0.03 ? i : found), -1);
   const source = project.sources.find((s) => s.id === block.clip.sourceId);
@@ -240,7 +244,7 @@ const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow,
           <span className="block-label">{blockLabel(block, n)}</span>
           <button className="block-time" onClick={() => actions.seek(block.start)}>{formatTime(block.start)}</button>
         </header>
-        <div className="counts" style={{ gridTemplateColumns: `repeat(${Math.max(n, block.beats.length)}, 1fr)` }}>
+        <div className="counts" data-tour="notes-counts" style={{ gridTemplateColumns: `repeat(${Math.max(n, block.beats.length)}, 1fr)` }}>
           {block.beats.map((beat, i) => (
             <button
               key={i}
@@ -271,7 +275,7 @@ const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow,
               const main = view.original || !roman ? line.text : roman;
               const showMain = view.original || Boolean(roman) || !translation;
               return (
-                <li key={line.key} className={`lyric-line${now ? " is-now" : ""}${noteLines.has(line.key) ? " has-note" : ""}${line.carried ? " carried" : ""}${!line.text ? " gap" : ""}`}>
+                <li key={line.key} data-tour={line.key === tourLine ? "notes-line" : undefined} className={`lyric-line${now ? " is-now" : ""}${noteLines.has(line.key) ? " has-note" : ""}${line.carried ? " carried" : ""}${!line.text ? " gap" : ""}`}>
                   <button
                     className="lyric-text"
                     title="Click to play from here · double-click to add a note"
@@ -283,7 +287,7 @@ const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow,
                     {translation && <span className="lyric-translation">{translation}</span>}
                   </button>
                   {powers.edit && line.text !== undefined && (
-                    <button className="lyric-add lyric-edit" title="Edit this line: its words and where it starts (E for the line being sung)" aria-label="Edit this lyric line" onClick={() => actions.editLine({ clipId: block.clip.id, index: line.index })}>
+                    <button className="lyric-add lyric-edit" data-tour={line.key === tourLine ? "notes-pencil" : undefined} title="Edit this line: its words and where it starts (E for the line being sung)" aria-label="Edit this lyric line" onClick={() => actions.editLine({ clipId: block.clip.id, index: line.index })}>
                       <Icon name="pencil" size={13} />
                     </button>
                   )}
@@ -378,6 +382,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
     karaoke.fill = partFill(nowWords, at);
   }
   const karaokeBlock = nowLine ? lineBlock.get(nowLine.key) : undefined;
+  const tourLine = useMemo(() => allLines.find((l) => l.text)?.key ?? null, [allLines]);
 
   const { roman, loadingDictionary } = useRomanized(project, view.romanized);
   const extras = useMemo(() => {
@@ -549,6 +554,16 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
     if (songs.some(needsCheck)) setCheckOpen(true);
   }, [project, lookingUp, lookup, powers.edit]);
 
+  // The tutorial waits for "Check the lyrics": if it started just before the pop-up opened, it's put away (not marked
+  // seen), and it starts once the pop-up is closed.
+  useEffect(() => {
+    if ((checkOpen || checking) && useTour.getState().active?.id === "notes") useTour.setState({ active: null });
+  }, [checkOpen, checking]);
+  const tourAfterCheck = () => window.setTimeout(() => {
+    const { seen, off, active } = useTour.getState();
+    if (!off && !seen.notes && !active && !document.querySelector(".modal-backdrop")) startTour("notes");
+  }, 500);
+
   const draftBlock = draft ? (draft.on === "lyric" ? lyricBlockAt : blockAt)(blocks, draft.time) : undefined;
   const lyricCount = project.sources.filter((s) => s.lyrics?.lines.some((l) => l.time >= 0) && project.clips.some((c) => c.sourceId === s.id)).length;
   const hasTranslation = project.sources.some((s) => s.lyrics?.translation?.some(Boolean));
@@ -577,37 +592,37 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
           </label>
         )}
         {(powers.edit || powers.suggest) && <>
-          <button className="btn btn-sm" onClick={() => addNote("count", engine.position())} title={`${powers.suggest ? "Suggest" : "Add"} a note on the count at the playhead (N)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on count" : "Note on count"} <kbd>N</kbd></button>
+          <button className="btn btn-sm" data-tour="notes-add" onClick={() => addNote("count", engine.position())} title={`${powers.suggest ? "Suggest" : "Add"} a note on the count at the playhead (N)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on count" : "Note on count"} <kbd>N</kbd></button>
           <button className="btn btn-sm" onClick={addLyricNote} title={`${powers.suggest ? "Suggest" : "Add"} a note on the lyric being sung (L)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on lyric" : "Note on lyric"} <kbd>L</kbd></button>
         </>}
         {myDancer && (
           <button className={`toggle${aboutMe ? " toggle-on" : ""}`} aria-pressed={aboutMe} onClick={() => setAboutMe(!aboutMe)} title="Show only the notes that tag you, your group, or everyone">About me</button>
         )}
         {waiting > 0 && <span className="suggestion-count" title={powers.edit ? "Approve or turn down each one on its card" : "Waiting for the choreographer to approve"}>{waiting} suggestion{waiting > 1 ? "s" : ""} waiting</span>}
-        {powers.edit && <div className="seg" role="group" aria-label="Count in">
+        {powers.edit && <span className="row-tight" data-tour="notes-count-in"><div className="seg" role="group" aria-label="Count in">
           <span className="seg-label">Count in</span>
           {([8, 6, 4] as CountsPerPhrase[]).map((c) => (
             <button key={c} aria-pressed={project.countsPerPhrase === c} onClick={() => commit((p) => ({ ...p, countsPerPhrase: c }))}>{c}s</button>
           ))}
-        </div>}
+        </div><Info>How many counts go in each row. Most songs dance in 8s; pick 6s for a waltz feel or 4s for shorter phrases.</Info></span>}
         {lyricCount > 0 && (
-          <div className="seg lyric-view" role="group" aria-label="Lyrics show">
+          <span className="row-tight" data-tour="notes-view"><div className="seg lyric-view" role="group" aria-label="Lyrics show">
             <span className="seg-label">Show</span>
             <button aria-pressed={view.original} title="The words as sung" onClick={() => setView({ ...view, original: !view.original })}>Original</button>
             <button aria-pressed={view.romanized} title="Korean, Japanese and Chinese lyrics in the Latin alphabet" onClick={() => setView({ ...view, romanized: !view.romanized })}>Romanized</button>
             <button aria-pressed={view.translation} title={hasTranslation ? "The translation you pasted in Lyrics" : "Paste a translation in Lyrics (Add translation) to show it here"} onClick={() => setView({ ...view, translation: !view.translation })}>Translation</button>
-          </div>
+          </div><Info>Romanized spells Korean, Japanese and Chinese lyrics in English letters, so you can sing along. Translation shows one you pasted in Lyrics (Add translation).</Info></span>
         )}
         {view.romanized && loadingDictionary && <span className="toolbar-hint small working">Loading the Japanese dictionary to romanize kanji…</span>}
-        <button className={`toggle${lyricsOpen ? " toggle-on" : ""}`} aria-pressed={lyricsOpen} onClick={() => setLyricsOpen(!lyricsOpen)} title="Find, time, edit and translate the lyrics">
+        <button className={`toggle${lyricsOpen ? " toggle-on" : ""}`} data-tour="notes-lyrics" aria-pressed={lyricsOpen} onClick={() => setLyricsOpen(!lyricsOpen)} title="Find, time, edit and translate the lyrics">
           <Icon name="lyrics" size={16} /> Lyrics <span className="muted small">{lyricCount}/{songsInCut}</span>
         </button>
-        <button className={`toggle${follow ? " toggle-on" : ""}`} aria-pressed={follow} onClick={() => setFollow(!follow)} title="Keep the current count in view while playing">
+        <span className="row-tight" data-tour="notes-follow"><button className={`toggle${follow ? " toggle-on" : ""}`} aria-pressed={follow} onClick={() => setFollow(!follow)} title="Keep the current count in view while playing">
           <Icon name="follow" size={16} /> Follow music
-        </button>
+        </button><Info>While the music plays, the page scrolls so the 8-count you hear stays in the middle. Scrolling yourself turns it off; "Back to the music" turns it on again.</Info></span>
         {lookupNote && !lyricsOpen && <span className="toolbar-hint small working">{lookup}</span>}
         <div className="keys-help">
-          <button className={`toggle${keysOpen ? " toggle-on" : ""}`} aria-expanded={keysOpen} onClick={() => setKeysOpen(!keysOpen)} title="Keyboard shortcuts (?)">Keys <kbd>?</kbd></button>
+          <button className={`toggle${keysOpen ? " toggle-on" : ""}`} data-tour="notes-keys" aria-expanded={keysOpen} onClick={() => setKeysOpen(!keysOpen)} title="Keyboard shortcuts (?)">Keys <kbd>?</kbd></button>
           {keysOpen && (
             <div className="keys-pop" role="dialog" aria-label="Keyboard shortcuts">
               <ul>
@@ -625,7 +640,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
           onWheel={() => playing && follow && setFollow(false)}
           onTouchMove={() => playing && follow && setFollow(false)}
         >
-          <div className="script-cols" aria-hidden="true">
+          <div className="script-cols" aria-hidden="true" data-tour="notes-columns">
             <span>Notes on counts</span>
             <span>Counts &amp; lyrics</span>
             <span>Notes on lyrics</span>
@@ -643,6 +658,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
               editingLine={editingLine}
               view={view}
               extras={extras}
+              tourLine={tourLine}
               notes={notesByBlock.get(block.key) ?? NO_NOTES}
               draft={draftBlock === block ? draft : null}
               editingId={editingId}
@@ -692,6 +708,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
             setCheckOpen(false);
             setChecking(null);
             if (forGood) commit((p) => ({ ...p, lyricsChecked: true }));
+            tourAfterCheck();
           }}
         />
       )}
@@ -700,7 +717,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
 
       <footer className="cut-footer">
         <Transport duration={duration} onToggle={() => engine.toggle(project)} onSeek={seek}>
-          <div className="seg speed" role="group" aria-label="Speed" title="Play slower to learn the moves (the pitch stays the same)">
+          <div className="seg speed" data-tour="notes-speed" role="group" aria-label="Speed" title="Play slower to learn the moves (the pitch stays the same)">
             <span className="seg-label">{preparing ? "Preparing…" : "Speed"}</span>
             {SPEEDS.map((s) => (
               <button key={s} aria-pressed={rate === s} disabled={preparing} onClick={() => engine.setRate(project, s)}>{speedLabel(s)}</button>

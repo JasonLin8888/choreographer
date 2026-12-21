@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
+import { Info } from "../components/Info";
 import { Transport, usePlayhead } from "../components/Transport";
 import { encodeWav, engine } from "../lib/audio/engine";
 import { clipDuration, clipEnd, snapSongTime, toSongTime } from "../lib/counts";
@@ -397,15 +398,15 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
   const dragName = drag?.kind === "bin" && Math.hypot(drag.x - drag.fromX, drag.y - drag.fromY) >= 5 ? (drag.item.silence ? "Silence" : project.sources.find((s) => s.id === drag.item.sourceId)?.name) : null;
   return (
     <main className={`stage cut-stage cut-step-${step}${drag ? " is-dragging" : ""}`}>
-      <nav className="cut-steps" aria-label="Steps of the music cut">
+      <nav className="cut-steps" aria-label="Steps of the music cut" data-tour="cut-steps">
         {STEPS.map((s) => (
-          <button key={s.step} className={`cut-step${step === s.step ? " cut-step-on" : ""}${s.step < step ? " cut-step-done" : ""}`} aria-current={step === s.step ? "step" : undefined} disabled={s.step > 1 && !hasSongs} onClick={() => goTo(s.step)}>
+          <button key={s.step} data-tour={`cut-step-${s.step}`} className={`cut-step${step === s.step ? " cut-step-on" : ""}${s.step < step ? " cut-step-done" : ""}`} aria-current={step === s.step ? "step" : undefined} disabled={s.step > 1 && !hasSongs} onClick={() => goTo(s.step)}>
             <span className="cut-step-number">{s.step}</span> {s.label}
           </button>
         ))}
       </nav>
 
-      <section className="bin" aria-label="Songs and silence">
+      <section className="bin" aria-label="Songs and silence" data-tour="cut-bin">
         {project.sources.map((source) => (
           <div key={source.id} className="bin-card" onPointerDown={(e) => onBinDown(e, makeClip(source, 0, 0))} title="Click to add it to the end of the cut, or drag it onto the timeline">
             <span className="bin-grip" aria-hidden="true">⋮⋮</span>
@@ -413,7 +414,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
             <span className="muted small">{formatTime(clipDuration(makeClip(source, 0, 0)))}{usedCounts.get(source.id) ? ` · in the cut${usedCounts.get(source.id)! > 1 ? ` ${usedCounts.get(source.id)}×` : ""}` : ""}</span>
           </div>
         ))}
-        <div className="bin-card bin-silence" onPointerDown={(e) => onBinDown(e, makeSilence(0, 1))} title="Drag to the start, between songs, or to the end. Click to put it at the end.">
+        <div className="bin-card bin-silence" data-tour="cut-silence" onPointerDown={(e) => onBinDown(e, makeSilence(0, 1))} title="Drag to the start, between songs, or to the end. Click to put it at the end.">
           <span className="bin-grip" aria-hidden="true">⋮⋮</span>
           <span className="bin-name">Silence</span>
           <span className="muted small">Default 1 s (change it after) · drag it into the cut</span>
@@ -430,7 +431,8 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
                 <button key={m} aria-pressed={snap === m} onClick={() => setSnap(m)}>{m === "off" ? "Off" : m === "seconds" ? "Seconds" : m === "beats" ? "Beats" : "Count 1"}</button>
               ))}
             </div>
-            <span className="cut-quick">
+            <Info side="bottom">When you drag a clip's ends, they stick to whole seconds, to beats, or to the count 1 of a {project.countsPerPhrase}-count. Off trims anywhere. Hold Shift while dragging to trim freely.</Info>
+            <span className="cut-quick" data-tour="cut-quick">
               <button className="btn btn-sm" disabled={!hasSongs} onClick={() => commit((p) => lineUp(p, 0))} title="Put the clips on the first row back to back, in order">Line up end to end</button>
               <button className="btn btn-sm" disabled={!hasSongs} onClick={() => commit((p) => lineUp(p, 1))} title="Line them up with 1 second between each">1 s gaps</button>
               <button className="btn btn-sm" disabled={!hasSongs} onClick={() => commit((p) => lineUp(p, 3))} title="Line them up with 3 seconds between each">3 s gaps</button>
@@ -448,7 +450,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
       </div>
 
       <div className="editor">
-        <div className="timeline-scroll">
+        <div className="timeline-scroll" data-tour="cut-timeline">
           <Timeline
             project={project}
             pps={pps}
@@ -467,7 +469,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
           />
           {project.clips.length === 0 && <p className="timeline-empty">Click a song above to add it</p>}
         </div>
-        <aside className="inspector">
+        <aside className="inspector" data-tour="cut-inspector">
           {step === 1 && <ArrangePanel project={project} clip={selected} source={selectedSource} position={position} onSplit={split} onDelete={remove} onDuplicate={duplicate} onCopy={copy} />}
           {step === 2 && <CountsPanel project={project} clip={selected} position={position} playing={playing} rate={rate} tapper={tapper} />}
           {step === 3 && <FinishPanel project={project} selected={selected} onDelete={remove} onExport={() => void exportCut()} exporting={exporting} onSaveToDrive={signedIn ? () => void saveCutToDrive() : undefined} driveSave={driveSave} />}

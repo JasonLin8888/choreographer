@@ -1,4 +1,5 @@
 import { Icon } from "../../components/Icon";
+import { Info } from "../../components/Info";
 import { NumberField } from "../../components/NumberField";
 import { normalizeGainDb } from "../../lib/audio/analysis";
 import { engine } from "../../lib/audio/engine";
@@ -21,7 +22,7 @@ function MoreSound({ clip, source }: { clip: Clip; source: Source }) {
   const normDb = normalizeGainDb(source.rmsDb, source.peakDb);
   return (
     <details className="more">
-      <summary>More: volume, normalize, muffle</summary>
+      <summary>More: volume, normalize, muffle <Info side="right">Volume makes this clip louder or softer. Normalize brings a quiet or loud song to the same level as the others. Muffle makes it sound like it's in the next room.</Info></summary>
       <div className="field">
         <span>Volume</span>
         <div className="slider-row">
@@ -113,7 +114,7 @@ export function ArrangePanel({ project, clip, source, onSplit, onDelete, onDupli
 
 function KeysPanel() {
   return (
-    <section className="panel">
+    <section className="panel" data-tour="cut-keys">
       <p className="keys-hint muted small">Keys: <kbd>Space</kbd> play/pause · <kbd>S</kbd> split · <kbd>⌘C</kbd> copy · <kbd>⌘V</kbd> paste at the playhead · <kbd>⌘D</kbd> duplicate · <kbd>⌫</kbd> remove · <kbd>⌘Z</kbd> undo · hold <kbd>Shift</kbd> while dragging to turn off sticking</p>
     </section>
   );
@@ -173,7 +174,7 @@ function FadeSide({ clip, out }: { clip: Clip; out: boolean }) {
       </div>
       {length > 0 && (
         <div className="field">
-          <span>{out ? "Fades down to" : "Starts at"} <span className="muted">· of full volume</span></span>
+          <span>{out ? "Fades down to" : "Starts at"} <span className="muted">· of full volume</span> <Info side="right">{out ? "The song can end at part volume instead of silence, so it keeps playing softly under what comes next." : "The song can start at part volume instead of silence, so it comes in softly under what was playing."} You can also drag the dot on the clip up or down.</Info></span>
           <div className="slider-row">
             <input type="range" min={0} max={95} step={5} value={Math.round(level * 100)} aria-label={out ? "Volume it fades down to" : "Volume it starts at"} onChange={(e) => setLevel(Number(e.target.value) / 100)} />
             <NumberField value={Math.round(level * 100)} min={0} max={95} step={5} digits={0} unit="%" label={out ? "Volume it fades down to, in percent" : "Volume it starts at, in percent"} onChange={(v) => setLevel(v / 100)} />
@@ -184,7 +185,7 @@ function FadeSide({ clip, out }: { clip: Clip; out: boolean }) {
         </div>
       )}
       <div className="field">
-        <span>Shape <span className="muted">· click one to hear it</span></span>
+        <span>Shape <span className="muted">· click one to hear it</span> <Info side="right">How the volume changes during the fade. Even is steady, Smooth is gentle at both ends, Quick changes right away, Late waits and changes at the end.</Info></span>
         <div className="shapes">
           {FADE_SHAPES.map((s) => (
             <button key={s.id} className={`shape${shape === s.id ? " shape-on" : ""}`} title={s.hint} disabled={!length} onClick={() => setShape(s.id)}>
@@ -212,7 +213,7 @@ export function FinishPanel({ project, selected, onDelete, onExport, exporting, 
     <>
       {selected?.silence && <SilencePanel clip={selected} onDelete={onDelete} />}
       <section className="panel">
-        <h3>Length</h3>
+        <h3>Length <Info side="right">Competitions and showcases often cap a piece at 3 or 5 minutes. Pick your limit to see how much time you have left, or how much to cut.</Info></h3>
         {limit > 0 && (
           <div className={`length-bar${over > 0 ? " length-over" : ""}`}>
             <span style={{ width: `${Math.min(100, (length / limit) * 100)}%` }} />
@@ -235,7 +236,7 @@ export function FinishPanel({ project, selected, onDelete, onExport, exporting, 
         {driveSave?.kind === "error" && <p className="small export-error">Couldn't save to Drive: {driveSave.message}</p>}
         <button className={`btn full${onSaveToDrive ? "" : " btn-primary"}`} onClick={onExport} disabled={!project.clips.length || exporting}><Icon name="download" size={16} /> {exporting ? "Exporting…" : "Download the cut (WAV)"}</button>
         <details className="more">
-          <summary>More: the sound of the whole cut (EQ, volume)</summary>
+          <summary>More: the sound of the whole cut (EQ, volume) <Info side="right">EQ changes the sound of the whole cut, like more bass or clearer vocals. Master volume makes all of it louder or softer. Both go into the saved file.</Info></summary>
           <div className="presets">
             {EQ_PRESETS.map((preset) => (
               <button key={preset.id} className={`chip${project.eq.preset === preset.id ? " chip-on" : ""}`} title={preset.hint} onClick={() => {

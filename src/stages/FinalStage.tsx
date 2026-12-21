@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
+import { Info } from "../components/Info";
 import { engine } from "../lib/audio/engine";
 import { beatAt } from "../lib/blocking";
 import { cancelExport, exportMp4, ffmpegReady } from "../lib/exportVideo";
@@ -442,7 +443,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
                 {where && <span className="rh-where">{where}</span>}
                 {compare && <span className="final-compare-note">Before</span>}
               </div>
-              <div className="record-controls">
+              <div className="record-controls" data-tour="final-tools">
                 <button className="play-btn" title={playing ? "Pause (Space)" : "Play (Space)"} aria-label={playing ? "Pause (Space)" : "Play (Space)"} aria-keyshortcuts="Space" onClick={toggle} disabled={!track}><Icon name={playing ? "pause" : "play"} /></button>
                 <span className="time">{formatTime(editedTimeAt(segments, time))} / {formatTime(total)}</span>
                 <span className="muted small">{segments.length > 1 ? `${segments.length} parts` : "1 part"} · at {formatPrecise(time)} in the video</span>
@@ -466,7 +467,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
               <p className="muted small final-help">Split (S) where the dancers stopped, click the stop and cut it out (⌫). Drag a part's ends to trim. Gold lines are where each {project.countsPerPhrase}-count starts in the music.</p>
             </>
           ) : (
-            <div className="final-empty">
+            <div className="final-empty" data-tour="final-upload">
               <button className="dropzone rh-drop" disabled={!editor} onClick={() => fileInput.current?.click()}>
                 <span className="dropzone-icon"><Icon name="cloud" size={30} /></span>
                 <strong>{editor ? "Upload the final recording" : "No final edit yet"}</strong>
@@ -481,7 +482,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
 
         {take && edit && (
           <aside className="final-panel">
-            <section className="panel-section">
+            <section className="panel-section" data-tour="final-video">
               <h3>Video</h3>
               <details className="final-choose">
                 <summary><strong>{take.name}</strong> <span className="muted small">{formatTime(take.duration)} · change</span></summary>
@@ -496,8 +497,8 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
               {uploading !== null && <div className="rh-progress"><span className="muted small">Saving to Drive… {Math.round(uploading * 100)}%</span><div className="rh-progress-bar"><div style={{ width: `${uploading * 100}%` }} /></div></div>}
             </section>
 
-            <section className="panel-section">
-              <h3>Sound</h3>
+            <section className="panel-section" data-tour="final-sound">
+              <h3>Sound <Info side="left">Phone audio sounds tinny and echoey. "Clean music cut" swaps it for your music cut, lined up with the video by matching their sounds.</Info></h3>
               <div className="seg" role="group" aria-label="Sound">
                 <button aria-pressed={sound === "music"} disabled={!hasMusic} onClick={() => setEdit((e) => ({ ...e, sound: "music" }))}>Clean music cut</button>
                 <button aria-pressed={sound === "video"} onClick={() => setEdit((e) => ({ ...e, sound: "video" }))}>Video's sound</button>
@@ -521,6 +522,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
                   </div>
                   <div className="row">
                     <button className="btn btn-sm" disabled={syncing !== null || partSyncing} onClick={() => void lineUpTarget()}>Line up {target ? "this part" : "the video"} by sound</button>
+                    <Info side="left">Groovy listens to the video's sound and finds where it matches the music cut. If the dancers restarted the music, select a part in the strip and line it up on its own.</Info>
                     {target?.start !== undefined && <button className="btn btn-sm btn-ghost" onClick={() => setSegments((s) => s.map((x) => (x.id === target.id ? { ...x, start: undefined } : x)))}>Same as the video</button>}
                   </div>
                   {segments.length > 1 && !target && <p className="muted small">If the dancers restarted the music, select a part to line it up on its own.</p>}
@@ -528,8 +530,8 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
               )}
             </section>
 
-            <section className="panel-section">
-              <h3>Look</h3>
+            <section className="panel-section" data-tour="final-look">
+              <h3>Look <Info side="left">Color looks change the whole video's color. Pick one, then fine-tune with the sliders (double-click a slider to reset it). Hold "Hold to see before" to compare.</Info></h3>
               <div className="look-presets">
                 {LOOKS.map((l) => (
                   <button key={l.id} className={`look-chip${look.preset === l.id ? " on" : ""}`} onClick={() => setLook({ preset: l.id, ...l.look })}>
@@ -564,8 +566,8 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
 
             <EffectsPanel effect={effect} setEffect={setEffect} time={time} duration={duration} poses={poses} editor={editor} />
 
-            <section className="panel-section">
-              <h3>Export</h3>
+            <section className="panel-section" data-tour="final-export">
+              <h3>Export <Info side="left">720p makes a smaller file that's quick to send; 1080p is sharper for Instagram or YouTube. Original keeps the video's own size.</Info></h3>
               <div className="seg" role="group" aria-label="Size">
                 {SIZES.map((s) => <button key={s.label} aria-pressed={size === s.height} disabled={busy} onClick={() => setSize(s.height)}>{s.label}</button>)}
               </div>

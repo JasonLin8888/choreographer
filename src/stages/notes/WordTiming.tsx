@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { Info } from "../../components/Info";
 import { engine } from "../../lib/audio/engine";
 import { hearWords, lineWords, MODEL_SIZE, partTexts, type HearProgress } from "../../lib/hearWords";
 import { useProject } from "../../lib/store";
@@ -94,7 +95,7 @@ export function WordTiming({ project, source, lyrics }: { project: Project; sour
   const busy = run?.kind === "running";
 
   return (
-    <div className="word-timing">
+    <div className="word-timing" data-tour="notes-words">
       <div className="word-timing-head">
         <strong className="small">Word timing</strong>
         <span className="muted small">{timed.length ? `${timed.length} of ${unique.length} lines timed word by word` : "Words light up by a guess"}</span>
@@ -104,7 +105,9 @@ export function WordTiming({ project, source, lyrics }: { project: Project; sour
           <button className="btn btn-sm btn-accent" onClick={() => void start()} title="Listen to the song and find when each word is sung">
             {timed.length ? "Time the words again" : "Time the words"}
           </button>
+          <Info>Listens to the song and finds when each word is sung, so held words and pauses light up on time. It runs on this computer; the first time it downloads about {MODEL_SIZE}.</Info>
           <button className="btn btn-sm" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>{listOpen ? "Hide the lines" : "Tap the words…"}</button>
+          <Info>Time one line by hand: play it slowed down and tap Space as each word starts. Handy for lines the listener missed.</Info>
         </div>
       )}
       {!busy && tapping === null && !run && !timed.length && (

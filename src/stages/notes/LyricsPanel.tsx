@@ -8,6 +8,7 @@ import { formatTime } from "../../lib/util";
 import { changeLyrics, heardSongTime, linesInCut, playFrom, shiftLyrics } from "./lyricActions";
 import { PhraseSuggestion } from "./PhraseSuggestion";
 import { WordTiming } from "./WordTiming";
+import { Info } from "../../components/Info";
 
 // Lyrics for each song: found on LRCLIB, pasted in, or timed by tapping along. A small offset lines LRCLIB's timing up
 // with this particular file (a different release, or a music video's intro, can start a moment earlier or later).
@@ -44,8 +45,8 @@ type Mode =
 // as what happens to the lyrics, since "earlier" alone didn't say what moves (Jason found it confusing).
 export function OffsetNudges({ sourceId, compact }: { sourceId: string; compact?: boolean }) {
   return (
-    <div className="offset-nudges" role="group" aria-label="Move the lyrics and karaoke earlier or later">
-      <span className="offset-nudges-label">Move the lyrics{compact ? "" : " and karaoke"}</span>
+    <div className="offset-nudges" data-tour="notes-offset" role="group" aria-label="Move the lyrics and karaoke earlier or later">
+      <span className="offset-nudges-label">Move the lyrics{compact ? "" : " and karaoke"} <Info>Moves every line of this song, and the words lighting up with them. If the words light up after you hear them, move them earlier; before, move them later.</Info></span>
       <div className="nudge-pairs">
         <span className="nudge-pair">
           <button className="btn btn-sm" title="The words light up 1 second sooner" onClick={() => shiftLyrics(sourceId, -1)}>1 s earlier</button>
@@ -217,6 +218,7 @@ function SongLyrics({ source, inCut, focus }: { source: Source; inCut: boolean; 
             <button className={`btn btn-sm${timed < lyrics.lines.length ? " btn-accent" : ""}`} onClick={() => open("tap")}>
               {timed === 0 ? "Time them by tapping" : timed < lyrics.lines.length ? `Keep tapping (${lyrics.lines.length - timed} left)` : "Retime by tapping"}
             </button>
+            <Info>{timed > 0 && inCut ? "Line up by tapping: tap once as one line starts, and all the lines move together. Fastest when the lyrics are just a bit early or late. " : ""}{timed === 0 ? "Time them by tapping" : timed < lyrics.lines.length ? "Keep tapping" : "Retime by tapping"}: play the song and tap T as each line starts, to time every line yourself.</Info>
             <button className="btn btn-sm" title="Change the words, or copy and paste lines" onClick={() => open("edit")}>Edit the words</button>
             <button className="btn btn-sm" title="Paste a translation, one line per lyric line" onClick={() => open("translate")}>{lyrics.translation?.some(Boolean) ? "Edit translation" : "Add translation"}</button>
           </>}

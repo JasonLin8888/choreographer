@@ -97,3 +97,8 @@
 .offset-nudges { display: grid; gap: 4px; }
 .offset-nudges-label { font-size: 12.5px; font-weight: 600; }
 .lyrics-check-bar .offset-nudges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* A control and its ⓘ, kept together when the toolbar wraps. */
+.row-tight { display: inline-flex; align-items: center; gap: 2px; }
+/* While the tutorial is up, the first lyric line shows its pencil and +, which otherwise show on hover. */
+body:has(.tour-bubble) [data-tour="notes-line"] .lyric-add { opacity: 1; }

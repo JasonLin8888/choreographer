@@ -18,6 +18,8 @@ import { NoteEditor } from "./notes/NoteCard";
 import { Prompter } from "./record/Prompter";
 import { COUNTDOWNS, useCamera, useRecorder, type Recording } from "./record/useRecorder";
 import { KeysHint } from "./video/KeysHint";
+import { Info } from "../components/Info";
+import "./record/record.css";
 
 // Stage 4: record. Film yourself dancing with your notes on screen (after a countdown, so there's time to get away
 // from the computer), or upload a video. The music is recorded straight from the app, so takes sound clean and line up
@@ -263,19 +265,19 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
           <div className="record-controls">
             {mode === "camera" ? (
               <>
-                <button className={`btn record-btn${busy ? " recording" : ""}`} title={rec.kind === "idle" ? "Start recording (Space)" : "Stop (Space)"} aria-keyshortcuts="Space" onClick={() => (rec.kind === "idle" ? void startRecording() : stopRecording())} disabled={!camera || rec.kind === "saving"}>
+                <button className={`btn record-btn${busy ? " recording" : ""}`} data-tour="record-btn" title={rec.kind === "idle" ? "Start recording (Space)" : "Stop (Space)"} aria-keyshortcuts="Space" onClick={() => (rec.kind === "idle" ? void startRecording() : stopRecording())} disabled={!camera || rec.kind === "saving"}>
                   <span className="record-icon" /> {rec.kind === "idle" ? "Record" : rec.kind === "countdown" ? "Cancel" : "Stop"}
                 </button>
-                <div className="seg" role="group" aria-label="Countdown">
+                <span className="row-tight" data-tour="record-countdown"><div className="seg" role="group" aria-label="Countdown">
                   <span className="seg-label">Countdown</span>
                   {COUNTDOWNS.map((c) => <button key={c} aria-pressed={countdown === c} disabled={busy} onClick={() => setCountdown(c)}>{c ? `${c}s` : "none"}</button>)}
-                </div>
-                <div className="seg" role="group" aria-label="Start from">
+                </div><Info>Time to get from the computer to your spot. It beeps each second, then the music and the recording start together.</Info></span>
+                <span className="row-tight" data-tour="record-start"><div className="seg" role="group" aria-label="Start from">
                   <span className="seg-label">Start</span>
                   <button aria-pressed={!fromStart} disabled={busy} onClick={() => setFromStart(false)}>at {momentLabel(blocks, project.countsPerPhrase, position) || formatTime(position)}</button>
                   <button aria-pressed={fromStart} disabled={busy} onClick={() => setFromStart(true)}>from the top</button>
-                </div>
-                <button className={`toggle${withMic ? " toggle-on" : ""}`} aria-pressed={withMic} disabled={busy} onClick={() => setWithMic(!withMic)} title="Also record your voice, e.g. counting out loud">Microphone</button>
+                </div><Info>Record just the part you're working on, from where the playhead is (set it in Notes or the music cut), or the whole dance from the top.</Info></span>
+                <span className="row-tight" data-tour="record-mic"><button className={`toggle${withMic ? " toggle-on" : ""}`} aria-pressed={withMic} disabled={busy} onClick={() => setWithMic(!withMic)} title="Also record your voice, e.g. counting out loud">Microphone</button><Info>Off: the take has only the clean music from the app. On: your voice is mixed in too, for counting out loud or talking through the moves.</Info></span>
                 <button className={`toggle${mirror ? " toggle-on" : ""}`} aria-pressed={mirror} title="Mirror the picture (M)" onClick={() => setMirror(!mirror)}>Mirror <kbd>M</kbd></button>
                 {rec.kind === "recording" && <span className="muted small">Recording… the music stops the take when it ends, or press Stop.</span>}
                 <span className="grow" />
@@ -305,7 +307,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                   {SPEEDS.map((s) => <button key={s} aria-pressed={speed === s} onClick={() => setSpeed(s)}>{speedLabel(s)}</button>)}
                 </div>
                 <button className={`toggle${mirror ? " toggle-on" : ""}`} aria-pressed={mirror} title="Mirror the picture (M)" onClick={() => setMirror(!mirror)}>Mirror <kbd>M</kbd></button>
-                <button className="btn btn-sm" onClick={() => addNote("count")} title="Add a note on the count you're watching (N)">Note on count <kbd>N</kbd></button>
+                <button className="btn btn-sm" data-tour="record-note" onClick={() => addNote("count")} title="Add a note on the count you're watching (N)">Note on count <kbd>N</kbd></button>
                 <button className="btn btn-sm" onClick={() => addNote("lyric")} title="Add a note on the lyric being sung (L)">Note on lyric <kbd>L</kbd></button>
                 <KeysHint keys={[{ keys: ["Space"], what: "Play or pause" }, { keys: ["←", "→"], what: "Back or forward 5 seconds" }, { keys: ["N"], what: "Note on the count" }, { keys: ["L"], what: "Note on the lyric" }, { keys: ["M"], what: "Mirror" }]} />
               </>
@@ -316,11 +318,11 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
 
         <aside className="takes-panel" aria-label="Takes">
           <div className="takes-actions">
-            <button className={`btn btn-sm${mode === "camera" ? " btn-primary" : ""}`} disabled={busy} onClick={() => { setMode("camera"); setDraft(null); }}><span className="record-icon small" /> New recording</button>
-            <button className="btn btn-sm" disabled={busy} onClick={() => fileInput.current?.click()}><Icon name="cloud" size={15} /> Upload video</button>
+            <button className={`btn btn-sm${mode === "camera" ? " btn-primary" : ""}`} data-tour={mode === "watch" ? "record-new" : undefined} disabled={busy} onClick={() => { setMode("camera"); setDraft(null); }}><span className="record-icon small" /> New recording</button>
+            <span className="row-tight" data-tour="record-upload"><button className="btn btn-sm" disabled={busy} onClick={() => fileInput.current?.click()}><Icon name="cloud" size={15} /> Upload video</button><Info side="left">Filmed on your phone? Upload it and Groovy lines it up with the music by matching the sound, so the counts and notes show at the right moment.</Info></span>
             <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
           </div>
-          <h3 className="takes-title">Takes <span className="muted small">{takes.length}</span></h3>
+          <h3 className="takes-title" data-tour="record-takes">Takes <span className="muted small">{takes.length}</span></h3>
           <ul className="takes-list">
             {[...takes].reverse().map((t) => {
               const noteCount = project.notes.filter((n) => n.takeId === t.id).length;
@@ -348,6 +350,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                   )}
                   {t.id === takeId && mode === "watch" && (
                     <div className="take-details" onClick={(e) => e.stopPropagation()}>
+                      <p className="muted small">Lined up wrong? <Info side="left">If the counts on screen are ahead of or behind the dancing, nudge the video a count or a tenth of a second until a count 1 lands on the move.</Info></p>
                       <LineUpControls take={t} blocks={blocks} syncing={syncing === t.id} onLineUp={() => void lineUp(t)} />
                       <div className="row">
                         <a className="btn btn-sm" href={url ?? undefined} download={`${project.name} - ${t.name}.${extensionFor(t.mime)}`} aria-disabled={!url}><Icon name="download" size={15} /> Download</a>

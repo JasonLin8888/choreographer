@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Icon } from "../../components/Icon";
+import { Info } from "../../components/Info";
 import { PALETTE } from "../../lib/blocking";
 import type { Dancer, Group } from "../../lib/types";
 import { uid } from "../../lib/util";
@@ -32,10 +33,10 @@ export function DancersPanel({ dancers, labels, onstage, selected, onSelect, onA
   const sameAs = (g: Group) => g.dancerIds.length === picked.length && picked.every((id) => g.dancerIds.includes(id));
 
   return (
-    <aside className="dancers-panel" aria-label="Dancers">
+    <aside className="dancers-panel" aria-label="Dancers" data-tour="blocking-dancers">
       <header className="panel-head">
         <h3>Dancers <span className="muted small">{dancers.length}</span></h3>
-        {!readOnly && <button className="btn btn-sm btn-ghost" onClick={() => setBulk(bulk === null ? "" : null)}>{bulk === null ? "Paste a list" : "Cancel"}</button>}
+        {!readOnly && <button className="btn btn-sm btn-ghost" data-tour="blocking-paste" onClick={() => setBulk(bulk === null ? "" : null)}>{bulk === null ? "Paste a list" : "Cancel"}</button>}
       </header>
 
       {readOnly ? null : bulk !== null ? (
@@ -111,7 +112,7 @@ export function DancersPanel({ dancers, labels, onstage, selected, onSelect, onA
       {(groups.length > 0 || (!readOnly && dancers.length > 1)) && (
         <section className="groups">
           <header className="panel-head">
-            <h3>Groups <span className="muted small">{groups.length || ""}</span></h3>
+            <h3>Groups <span className="muted small">{groups.length || ""}</span> <Info side="right">A named set of dancers, like "Front line". Tag them all at once in comments and notes with @Front line.</Info></h3>
             {!readOnly && picked.length > 0 && !groups.some(sameAs) && (
               <button className="btn btn-sm btn-ghost" title="Make a group of the dancers picked, to tag them all at once in comments" onClick={() => {
                 const g: Group = { id: uid("g_"), name: `Group ${groups.length + 1}`, dancerIds: picked };

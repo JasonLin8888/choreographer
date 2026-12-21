@@ -31,6 +31,7 @@ export function FormationBar({ project, blocks, timed, current, duration, onSeek
     <div
       ref={box}
       className="formation-bar"
+      data-tour="blocking-bar"
       title="Click or drag to move the playhead"
       onPointerDown={(e) => {
         if ((e.target as Element).closest(".fbar-formation")) return;

@@ -45,6 +45,7 @@ export function CountStrip({ blocks, notes, position, duration, onSeek }: { bloc
     <div
       ref={box}
       className="count-strip"
+      data-tour="notes-strip"
       role="slider"
       aria-label="Counts"
       aria-valuemin={0}

@@ -209,7 +209,7 @@ export function Timeline({ project, pps, width, selectedId, movingId, ghost, pos
       <Ruler project={project} pps={pps} width={width} onPointerDown={onRulerDown} />
       <div ref={lanesRef} className="lanes" style={{ height: tracks * TRACK_H }} onPointerDown={(e) => e.target === e.currentTarget && onBackground()}>
         {Array.from({ length: tracks }, (_, i) => <div key={i} className={`lane${i === rows ? " lane-new" : ""}`} style={{ top: i * TRACK_H, height: TRACK_H }} />)}
-        {project.clips.length > 0 && <div className="lane-new-hint" style={{ top: rows * TRACK_H }}>Drag a clip here to play it at the same time as another (a new row)</div>}
+        {project.clips.length > 0 && <div className="lane-new-hint" data-tour="cut-new-row" style={{ top: rows * TRACK_H }}>Drag a clip here to play it at the same time as another (a new row)</div>}
         {project.clips.map((clip) => {
           if (clip.silence) return <SilenceView key={clip.id} clip={clip} pps={pps} selected={clip.id === selectedId} onHandle={onHandle} />;
           const source = project.sources.find((s) => s.id === clip.sourceId);

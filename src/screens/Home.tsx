@@ -11,6 +11,7 @@ import { firebaseConfigured } from "../lib/firebase";
 import { signIn, signOut, useGoogle } from "../lib/google/auth";
 import { accountsOn, ownedBy } from "../lib/account";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { TourButton, useAutoTour } from "../components/Tour";
 import { deleteLocalHistory } from "../lib/localHistory";
 import type { Role } from "../lib/types";
 
@@ -18,6 +19,7 @@ type SharedEntry = { id: string; name: string; ownerName: string; role: Role; lo
 
 export default function Home() {
   const [projects, setProjects] = useState<Project[] | null>(null);
+  useAutoTour("home");
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
 
@@ -125,6 +127,7 @@ export default function Home() {
           ) : (
             <button className="btn btn-sm" disabled={busy} onClick={() => signIn()}>{busy ? "Going to Google…" : "Sign in with Google"}</button>
           ))}
+          <TourButton id="home" />
           <ThemeToggle />
         </div>
       </header>
@@ -135,7 +138,7 @@ export default function Home() {
         <p>Cut your music on the counts, build the choreography on top of it, then teach, block, and clean it, all in one place.</p>
         {locked ? (
           <>
-            <button className="btn btn-primary btn-lg" disabled={!checked || busy} onClick={() => signIn()}>{busy ? "Going to Google…" : "Sign in with Google to start"}</button>
+            <button className="btn btn-primary btn-lg" data-tour="home-signin" disabled={!checked || busy} onClick={() => signIn()}>{busy ? "Going to Google…" : "Sign in with Google to start"}</button>
             <p className="muted small home-signin-why">Your dances are kept with your Google account, so they're yours even when others use this computer, and you can share them with your troupe.</p>
           </>
         ) : naming ? (
@@ -145,11 +148,11 @@ export default function Home() {
             <button className="btn btn-ghost" type="button" onClick={() => setNaming(false)}>Cancel</button>
           </form>
         ) : (
-          <button className="btn btn-primary btn-lg" onClick={() => setNaming(true)}><Icon name="plus" /> New dance</button>
+          <button className="btn btn-primary btn-lg" data-tour="home-new" onClick={() => setNaming(true)}><Icon name="plus" /> New dance</button>
         )}
       </section>
 
-      <section className="home-projects" aria-labelledby="recent">
+      <section className="home-projects" aria-labelledby="recent" data-tour="home-dances">
         <h2 id="recent">Your dances</h2>
         {locked ? (
           <p className="muted">{checked ? "Sign in to see your dances." : ""}</p>
@@ -186,7 +189,7 @@ export default function Home() {
       </section>
 
       {shared.length > 0 && (
-        <section className="home-projects" aria-labelledby="shared">
+        <section className="home-projects" aria-labelledby="shared" data-tour="home-shared">
           <h2 id="shared">Shared with you</h2>
           <ul className="project-grid">
             {shared.map((entry) => (

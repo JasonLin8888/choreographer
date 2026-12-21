@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { Info } from "../../components/Info";
 import { lineTime, removeLine, setLineText, splitLine } from "../../lib/lyrics";
 import { useProject } from "../../lib/store";
 import type { ScriptLine } from "../../lib/script";
@@ -98,7 +99,9 @@ export function LyricEditor({ line, onMoved, onClose }: { line: ScriptLine; onMo
       </div>
       <div className="lyric-editor-row">
         <button className="btn btn-sm" title="Put the cursor in the words first. The rest moves to a new line on the next 8-count." onClick={split}><Icon name="scissors" size={13} /> Split at cursor</button>
+        <Info>For a line that runs into the next 8-count: click in the words where the next 8-count starts, then Split. The words after the cursor become a new line on the next count 1.</Info>
         <button className="btn btn-sm" title={`Move this song's ${n}-counts so one starts on this line (the tempo stays the same)`} onClick={() => { saveText(); startPhraseAt(line.sourceId, start()); onClose(); }}>Start an {n}-count here</button>
+        <Info>Counts off by a few beats? This moves the song's counts so a count 1 lands where this line starts. The tempo stays the same.</Info>
         <button className="btn btn-sm btn-ghost btn-danger" title="Delete this line" onClick={() => { changeLyrics(line.sourceId, (l) => removeLine(l, line.index)); onClose(); }}><Icon name="trash" size={13} /> Delete line</button>
         <span className="grow" />
         <span className="muted small">Enter to save · Esc to cancel</span>

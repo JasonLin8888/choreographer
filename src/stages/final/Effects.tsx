@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { COLORS, contain, DEFAULT_EFFECT, drawEffect, EFFECTS } from "../../lib/pose/effects";
 import { loadTrack, saveTrack, SLOTS, type PoseTrack } from "../../lib/pose/track";
+import { Info } from "../../components/Info";
 import { useProject } from "../../lib/store";
 import type { Effect, Take } from "../../lib/types";
 import { formatPrecise } from "../../lib/util";
@@ -108,8 +109,8 @@ export function EffectsPanel({ effect, setEffect, time, duration, poses, editor 
   const choose = (kind: Effect["kind"] | null) => setEffect(kind ? { ...(effect ?? DEFAULT_EFFECT), kind } : null);
 
   return (
-    <section className="panel-section">
-      <h3>Effects</h3>
+    <section className="panel-section" data-tour="final-effects">
+      <h3>Effects <Info side="left">Drawn effects that follow the dancers' bodies. Groovy finds the dancers once with Google's MediaPipe, on this computer (the video isn't uploaded), then any effect can be tried right away.</Info></h3>
       <div className="look-presets">
         <button className={`look-chip${!effect ? " on" : ""}`} disabled={!editor} onClick={() => choose(null)}>None</button>
         {EFFECTS.map((e) => (
@@ -169,6 +170,7 @@ export function EffectsPanel({ effect, setEffect, time, duration, poses, editor 
             ))}
           </div>
           <p className="small">
+            <Info side="left">Use the effect for just one moment, like a big ending: move the playhead there and press From here, then To here.</Info>{" "}
             {effect.from === undefined && effect.to === undefined ? "On for the whole video." : <>On from <strong>{effect.from === undefined ? "the start" : formatPrecise(effect.from)}</strong> to <strong>{effect.to === undefined ? "the end" : formatPrecise(effect.to)}</strong> of the video.</>}
           </p>
           <div className="row">

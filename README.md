@@ -89,6 +89,8 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
 
 Next: pose tracking (MediaPipe) for comparing dancers to a reference video in Rehearsal, and drawn effects that follow dancers in the final edit.
 
+**Tutorial and tips:** each page has a short tour of pop-ups pointing at its features (it starts by itself the first time the page opens; × or Esc ends the tutorial), and ⓘ icons explain controls on hover or tap. The ? at the top right shows a page's tips again or restarts the tutorial. The tours are in `src/tours/<page>.ts` (targets are `data-tour` attributes); the framework is `src/lib/tour.ts`, `src/components/Tour.tsx` and `src/components/Info.tsx`. What's been seen is kept in this browser (localStorage `groovy-tour`).
+
 ## Hosting on Vercel
 
 The repository deploys to Vercel as it is (`vercel.json`): the page is a static Vite build, and `api/auth/` runs as Vercel functions. Pushing to `main` deploys again. Once, by hand:

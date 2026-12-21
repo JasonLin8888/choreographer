@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
+import { Info } from "../components/Info";
 import { engine } from "../lib/audio/engine";
 import { getAuthor, setAuthor } from "../lib/author";
 import { EVERYONE, isAbout, taggables, taggedIds } from "../lib/comments";
@@ -439,7 +440,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
           <div className="rh-progress"><span className="muted small">Saving to Drive… {Math.round(uploads[t.id] * 100)}%</span><div className="rh-progress-bar"><div style={{ width: `${uploads[t.id] * 100}%` }} /></div></div>
         )}
         {t.id === videoId && (
-          <div className="take-details" onClick={(e) => e.stopPropagation()}>
+          <div className="take-details" data-tour="rehearsal-lineup" onClick={(e) => e.stopPropagation()}>
             {project.clips.length > 0 && editor && <LineUpControls take={t} blocks={blocks} syncing={syncing === t.id} onLineUp={() => void lineUp(t)} />}
             <div className="row">
               <a className="btn btn-sm" href={url ?? undefined} download={`${project.name} - ${t.name}.${extensionFor(t.mime)}`} aria-disabled={!url}><Icon name="download" size={15} /> Download</a>
@@ -462,7 +463,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
       <div className="rehearsal-body">
         <aside className="takes-panel rh-videos" aria-label="Rehearsal videos">
           {editor && (
-            <div className={`takes-actions${link && signedIn ? "" : " single"}`}>
+            <div className={`takes-actions${link && signedIn ? "" : " single"}`} data-tour="rehearsal-add">
               {link && signedIn && (
                 <button className="btn btn-sm" disabled={checking} onClick={() => void checkDrive(true)}>
                   <Icon name="drive" size={15} /> {checking ? "Checking Drive…" : "Add from Drive"}
@@ -486,7 +487,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
           ) : (
             editor && <p className="muted small rh-drive">Rehearsal videos come from the troupe's Google Drive folder, so everyone can watch them. Link the folder with the Drive button at the top.</p>
           )}
-          <h3 className="takes-title">Videos <span className="muted small">{videos.length}</span></h3>
+          <h3 className="takes-title">Videos <span className="muted small">{videos.length}</span> <Info side="right">Each video is lined up with the music cut by matching its sound, so the count on screen is right. If it's off, pick the video and use −1/+1 count or ±0.1 s.</Info></h3>
           {groups.length > 1 ? (
             groups.map(({ folder, list }) => {
               const open = openFolders.has(folder);
@@ -552,7 +553,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                 )}
               </div>
 
-              <div className="rh-scrub" ref={scrub} onPointerDown={(e) => { if ((e.target as Element).closest(".rh-marker")) return; video.current?.pause(); scrub.current!.setPointerCapture(e.pointerId); scrubTo(e); }} onPointerMove={(e) => e.buttons === 1 && scrub.current!.hasPointerCapture(e.pointerId) && scrubTo(e)}>
+              <div className="rh-scrub" data-tour="rehearsal-scrub" ref={scrub} onPointerDown={(e) => { if ((e.target as Element).closest(".rh-marker")) return; video.current?.pause(); scrub.current!.setPointerCapture(e.pointerId); scrubTo(e); }} onPointerMove={(e) => e.buttons === 1 && scrub.current!.hasPointerCapture(e.pointerId) && scrubTo(e)}>
                 <div className="rh-scrub-track"><div className="rh-scrub-fill" style={{ width: pct(time) }} /></div>
                 {ones.map((b) => <span key={b.n} className={`rh-tick${b.n % 4 === 1 ? " major" : ""}`} style={{ left: pct(b.t) }} title={`${project.countsPerPhrase}-count ${b.n}`}>{b.n % 4 === 1 ? b.n : ""}</span>)}
                 {all.map((c) => (
@@ -561,7 +562,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                 <span className="rh-head" style={{ left: pct(time) }} />
               </div>
 
-              <div className="record-controls rh-controls">
+              <div className="record-controls rh-controls" data-tour="rehearsal-controls">
                 <button className="play-btn" title={playing ? "Pause (Space)" : "Play (Space)"} aria-label={playing ? "Pause (Space)" : "Play (Space)"} aria-keyshortcuts="Space" disabled={!!draft} onClick={togglePlay}><Icon name={playing ? "pause" : "play"} /></button>
                 <div className="seg" role="group" aria-label="Step">
                   <button onClick={() => step(-1)} title="One frame back (←)" aria-keyshortcuts="ArrowLeft">−1 frame</button>
@@ -583,7 +584,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                   { keys: ["M"], what: "Mirror" },
                 ]} />
                 <span className="grow" />
-                <button className="btn btn-primary" onClick={startComment} disabled={!!draft || !url || !commenter} title={commenter ? "Pause and comment on this frame (C)" : "You can view this dance but not comment"}><Icon name="note" size={16} /> Comment on this frame <kbd>C</kbd></button>
+                <button className="btn btn-primary" data-tour="rehearsal-comment" onClick={startComment} disabled={!!draft || !url || !commenter} title={commenter ? "Pause and comment on this frame (C)" : "You can view this dance but not comment"}><Icon name="note" size={16} /> Comment on this frame <kbd>C</kbd></button>
               </div>
             </>
           ) : (
@@ -599,7 +600,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
         <aside className="rh-comments" aria-label="Comments">
           <div className="rh-comments-head">
             <h3>Comments <span className="muted small">{openCount ? `${openCount} to fix` : all.length ? "all fixed" : ""}</span></h3>
-            <div className="row rh-filters">
+            <div className="row rh-filters" data-tour="rehearsal-filters">
               <div className="seg" role="group" aria-label="Show">
                 {(["open", "fixed", "all"] as Filter[]).map((f) => <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{{ open: "To fix", fixed: "Fixed", all: "All" }[f]}</button>)}
               </div>
@@ -617,6 +618,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                   )}
                 </select>
               )}
+              <Info side="bottom">"To fix" hides notes already checked off, so cleaning becomes a checklist. "Show only" keeps the comments that tag one dancer, their group or @everyone, and picks them out on the stage map.</Info>
             </div>
             {!share && <label className="rh-author muted small">Your name <input value={author} placeholder="Shown on comments" onChange={(e) => { setAuthorState(e.target.value); setAuthor(e.target.value); }} /></label>}
           </div>
@@ -624,7 +626,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
           {take && timed.length > 0 && project.dancers.length > 0 && (
             <div className="rh-map">
               <div className="rh-map-head">
-                <strong className="grow">Stage</strong>
+                <strong className="grow">Stage <Info side="left">The formation from Blocking at the count the video is on. Pick a dancer in "Show only" (or click them here) to pick them out.</Info></strong>
                 {showMap && !stageShown && <span className="muted small">Line the video up to see the stage</span>}
                 <button className="link small" onClick={() => setShowMap(!showMap)}>{showMap ? "Hide" : "Show"}</button>
               </div>
@@ -659,7 +661,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
                 onCancel={cancelComment}
               />
               <div className="draw-tools">
-                <span className="muted small">Draw</span>
+                <span className="muted small">Draw <Info>Draw on this frame to show what you mean: an arrow (A), circle (O) or pen (P). The drawing shows again whenever anyone lands on this frame.</Info></span>
                 <div className="seg" role="group" aria-label="Drawing tool">
                   {TOOLS.map((t) => <button key={t.id} aria-pressed={tool === t.id} title={`${t.label} (${t.key})`} onClick={() => setTool(tool === t.id ? null : t.id)}>{t.label}</button>)}
                 </div>
@@ -704,7 +706,8 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
       </div>
 
       <footer className="cut-footer record-footer">
-        {editor && <button className="btn btn-sm btn-ghost rh-record-btn" title="Film a rehearsal video with this computer's camera" onClick={() => { video.current?.pause(); setRecording(true); }}><span className="record-icon small" /> Record</button>}
+        {editor && <button className="btn btn-sm btn-ghost rh-record-btn" data-tour="rehearsal-record" title="Film a rehearsal video with this computer's camera" onClick={() => { video.current?.pause(); setRecording(true); }}><span className="record-icon small" /> Record</button>}
+        {editor && <Info>Film a rehearsal with this computer's camera, with the music playing from the app. It's added to the list already lined up.</Info>}
         <span className="muted small grow">{take ? `${take.name}${where ? `: ${where}` : ""}` : ""}</span>
         <button className="btn btn-primary" onClick={onNext}>Final edit <Icon name="arrow" /></button>
       </footer>

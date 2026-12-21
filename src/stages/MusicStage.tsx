@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Icon } from "../components/Icon";
+import { Info } from "../components/Info";
 import { importSongs, removeSource, totalSourceSeconds } from "../lib/project";
 import { useProject } from "../lib/store";
 import { MAX_TOTAL_SECONDS } from "../lib/types";
@@ -71,6 +72,7 @@ export default function MusicStage({ onNext }: { onNext: () => void }) {
 
       <div
         className={`dropzone${dragging ? " dropzone-active" : ""}`}
+        data-tour="music-upload"
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => { e.preventDefault(); setDragging(false); void add([...e.dataTransfer.files]); }}
@@ -84,7 +86,7 @@ export default function MusicStage({ onNext }: { onNext: () => void }) {
       </div>
 
       <section className="get-songs">
-        <button className="get-songs-toggle" aria-expanded={showHelp} onClick={() => setShowHelp(!showHelp)}>
+        <button className="get-songs-toggle" data-tour="music-help" aria-expanded={showHelp} onClick={() => setShowHelp(!showHelp)}>
           <Icon name="link" size={16} /> Song on Spotify, Apple Music or YouTube? Here's how to get the file
         </button>
         {showHelp && (
@@ -109,9 +111,9 @@ export default function MusicStage({ onNext }: { onNext: () => void }) {
       {errors.length > 0 && <ul className="errors">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
 
       {project.sources.length > 0 && (
-        <section className="song-list" aria-label="Your songs">
+        <section className="song-list" aria-label="Your songs" data-tour="music-songs">
           <header>
-            <h2>Songs</h2>
+            <h2>Songs <Info side="right">Each song shows its length (or the part you kept) and its tempo in BPM. If the counts feel off, fix them in the Music cut's Counts step.</Info></h2>
             <span className="muted">{formatTime(total)} of {formatTime(MAX_TOTAL_SECONDS)}</span>
           </header>
           <ul>
@@ -121,7 +123,7 @@ export default function MusicStage({ onNext }: { onNext: () => void }) {
                 <span className="song-name">{source.name}</span>
                 <span className="muted">{source.trimIn !== undefined || source.trimOut !== undefined ? `${formatTime(songTrim(source).trimIn)}–${formatTime(songTrim(source).trimOut)} of ${formatTime(source.duration)}` : formatTime(source.duration)}</span>
                 <span className="muted">{source.bpm} BPM{source.bpmSource === "tapped" ? " (tapped)" : source.bpmSource === "manual" ? " (check it in the cut)" : ""}</span>
-                <button className="btn btn-sm" onClick={() => setTrimming([source.id])}><Icon name="scissors" size={14} /> Trim</button>
+                <button className="btn btn-sm" data-tour="music-trim" onClick={() => setTrimming([source.id])}><Icon name="scissors" size={14} /> Trim</button>
                 <button className="icon-btn" aria-label={`Remove ${source.name}`} title="Remove" onClick={() => void remove(source.id)}><Icon name="trash" /></button>
               </li>
             ))}
@@ -132,7 +134,7 @@ export default function MusicStage({ onNext }: { onNext: () => void }) {
       {trimSource && <Trimmer key={trimSource.id} source={trimSource} queued={trimming.length - 1} onSave={(a, b) => saveTrim(trimSource, a, b)} onClose={() => setTrimming((list) => list.slice(1))} />}
 
       <footer className="stage-footer">
-        <button className="btn btn-primary" disabled={!project.sources.length} onClick={onNext}>Next: cut the music <Icon name="arrow" /></button>
+        <button className="btn btn-primary" data-tour="music-next" disabled={!project.sources.length} onClick={onNext}>Next: cut the music <Icon name="arrow" /></button>
       </footer>
     </main>
   );

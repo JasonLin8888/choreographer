@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Home from "./screens/Home";
 import ProjectScreen from "./screens/ProjectScreen";
+import { TourBubble } from "./components/Tour";
 import type { StageId } from "./lib/types";
 
 // Two screens, chosen by the address: #/ is home, #/p/<project id>/<stage> is a project open at a stage.
@@ -23,5 +24,10 @@ export default function App() {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  return route.name === "project" ? <ProjectScreen key={route.id} id={route.id} stage={route.stage} /> : <Home />;
+  return (
+    <>
+      {route.name === "project" ? <ProjectScreen key={route.id} id={route.id} stage={route.stage} /> : <Home />}
+      <TourBubble />
+    </>
+  );
 }

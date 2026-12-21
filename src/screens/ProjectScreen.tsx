@@ -3,6 +3,7 @@ import { saveSongs } from "../lib/driveSync";
 import { go } from "../App";
 import { DriveButton } from "../components/DrivePanel";
 import { HistoryButton } from "../components/HistoryPanel";
+import { TourButton, useAutoTour } from "../components/Tour";
 import { startLocalHistory, stopLocalHistory } from "../lib/localHistory";
 import { ShareButton } from "../components/SharePanel";
 import { useMyDancer } from "../lib/me";
@@ -124,6 +125,9 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
     if (project && project.stage !== current) update((p) => ({ ...p, stage: current }));
   }, [project, current, update]);
 
+  // Each page's tips start by themselves the first time it's opened (once the dance has loaded).
+  useAutoTour(project ? current : null);
+
   // Leaving a stage (another tab, or out of the dance) stops whatever was playing there: the music and any video.
   useEffect(() => () => {
     if (engine.playing) engine.pause();
@@ -230,6 +234,7 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
               : sync.status === "error" ? "Not synced"
               : "Synced"}
           </span>
+          <TourButton id={current} />
           <ThemeToggle />
         </div>
       </header>

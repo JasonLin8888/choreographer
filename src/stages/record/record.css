@@ -1,0 +1,2 @@
+/* A control and its ⓘ, kept together when the controls wrap. */
+.record-stage .row-tight { display: inline-flex; align-items: center; gap: 2px; }

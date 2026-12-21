@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { Info } from "../../components/Info";
 import { NumberField } from "../../components/NumberField";
 import { engine } from "../../lib/audio/engine";
 import { activeClipAt, clipEnd, numberTicks, timelineTicks, toSongTime, type Tick } from "../../lib/counts";
@@ -173,9 +174,12 @@ export function CountsPanel({ project, clip, position, playing, rate, tapper }: 
           <span className="seg-label">Speed</span>
           {SPEEDS.map((s) => <button key={s} aria-pressed={rate === s} onClick={() => engine.setRate(project, s)}>{speedLabel(s)}</button>)}
         </div>
-        <div className="seg" role="group" aria-label="Count in">
-          <span className="seg-label">Count in</span>
-          {([8, 6, 4] as CountsPerPhrase[]).map((c) => <button key={c} aria-pressed={n === c} onClick={() => commit((p) => ({ ...p, countsPerPhrase: c }))}>{c}s</button>)}
+        <div className="row" style={{ alignItems: "center" }}>
+          <div className="seg" role="group" aria-label="Count in">
+            <span className="seg-label">Count in</span>
+            {([8, 6, 4] as CountsPerPhrase[]).map((c) => <button key={c} aria-pressed={n === c} onClick={() => commit((p) => ({ ...p, countsPerPhrase: c }))}>{c}s</button>)}
+          </div>
+          <Info side="right">How the counts are grouped. Most dance music is counted in 8s; pick 6s for a waltz feel or 4s for short phrases. Notes and Blocking use this too.</Info>
         </div>
       </section>
       {chosen && source && (
@@ -186,14 +190,15 @@ export function CountsPanel({ project, clip, position, playing, rate, tapper }: 
           <p className="hint muted">Or fix them while it plays:</p>
           <div className="row">
             <button className="btn btn-sm" disabled={!inClip} title={inClip ? "Makes the moment playing now a count 1" : "Play this song first"} onClick={() => updateSource(source.id, { count1: toSongTime(chosen, engine.position() - engine.latency()) })}>Tap 1 here</button>
+            <Info side="right">While this song plays, press it right on a 1 you hear. That moment becomes a count 1 and the tempo stays the same. Handy when the counts are a beat or two off.</Info>
           </div>
-          <h4 className="panel-sub">Tempo</h4>
+          <h4 className="panel-sub">Tempo <Info side="right">If the big number goes by twice as fast as you'd count, press Counts too fast. If it's half as fast, press Counts too slow. Or type the BPM.</Info></h4>
           <div className="row wrap">
             <NumberField value={source.bpm} min={40} max={240} step={0.1} unit="BPM" label="Tempo in beats per minute" onChange={(bpm) => updateSource(source.id, { bpm: Math.round(bpm * 10) / 10, bpmSource: "manual" })} />
             <button className="btn btn-sm" title="The counts go by twice as fast as the music: halve the tempo" onClick={() => updateSource(source.id, { bpm: Math.round(source.bpm * 5) / 10, bpmSource: "manual" })}>Counts too fast</button>
             <button className="btn btn-sm" title="The counts go by half as fast as the music: double the tempo" onClick={() => updateSource(source.id, { bpm: Math.round(source.bpm * 20) / 10, bpmSource: "manual" })}>Counts too slow</button>
           </div>
-          <h4 className="panel-sub">Timing</h4>
+          <h4 className="panel-sub">Timing <Info side="right">If each 1 lands a little before or after the beat you hear, move all of this song's counts a tiny bit at a time until they line up.</Info></h4>
           <div className="row">
             <span className="nudge-pair">
               <button className="btn btn-sm" title="Move every count 0.02 seconds earlier" onClick={() => updateSource(source.id, { count1: source.count1 - 0.02 })}>Counts earlier (−0.02 s)</button>

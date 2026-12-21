@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { timedLines } from "../../lib/lyrics";
 import { guessPhrase, phraseScore, worthSuggesting } from "../../lib/phrase";
 import { useProject } from "../../lib/store";
+import { Info } from "../../components/Info";
 import type { Source } from "../../lib/types";
 import { formatTime } from "../../lib/util";
 
@@ -35,6 +36,7 @@ export function PhraseSuggestion({ source }: { source: Source }) {
       <p>
         The lyrics suggest this song's {n}-counts start {guess.first ? <>on “{guess.first.line.text.length > 40 ? `${guess.first.line.text.slice(0, 38)}…` : guess.first.line.text}” ({formatTime(guess.first.songTime)})</> : <>at {formatTime(guess.count1)}</>}
         {guess.tempoChanged ? <> and the tempo is {guess.bpm}, not {source.bpm}</> : null}.
+        {" "}<Info>Lyric lines usually start on a count 1. Groovy looked at where this song's lines start and found counts that fit them better. Use it to move the counts; nothing changes unless you do.</Info>
         {" "}<span className="muted small">How well the lines fit the counts: {percent(guess.current)} now, {percent(guess.score)} after.</span>
       </p>
       <div className="row">

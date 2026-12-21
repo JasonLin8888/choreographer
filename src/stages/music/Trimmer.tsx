@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { Info } from "../../components/Info";
 import { NumberField } from "../../components/NumberField";
 import { PEAKS_PER_SECOND } from "../../lib/audio/analysis";
 import { engine } from "../../lib/audio/engine";
@@ -211,7 +212,7 @@ export function Trimmer({ source, queued, onSave, onClose }: { source: Source; q
           <h2>Trim “{source.name}”</h2>
           <button className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={onClose}><Icon name="x" /></button>
         </header>
-        <p className="muted small">Drag the two handles to the part you want in the cut. Click the song to move the playhead there; a handle let go near the playhead snaps to it.</p>
+        <p className="muted small">Drag the two handles to the part you want in the cut. Click the song to move the playhead there; a handle let go near the playhead snaps to it. <Info side="bottom">To start right on a beat: play, pause on the beat, then drag the Start handle near the playhead and let go. It snaps there. Or press [ to start (or ] to end) at the playhead.</Info></p>
 
         <div
           ref={box}
@@ -249,6 +250,7 @@ export function Trimmer({ source, queued, onSave, onClose }: { source: Source; q
             <span className="seg-label">Speed</span>
             {SPEEDS.map((s) => <button key={s} aria-pressed={rate === s} onClick={() => changeRate(s)}>{speedLabel(s)}</button>)}
           </div>
+          <Info side="top">Slow the song down to find the exact moment to start or end. The pitch stays the same.</Info>
         </div>
 
         <div className="trim-controls">
@@ -284,6 +286,7 @@ export function Trimmer({ source, queued, onSave, onClose }: { source: Source; q
 
         <footer className="trim-footer">
           <button className="btn" onClick={() => onSave(0, duration)}>Keep the whole song</button>
+          <Info side="top">Use the song from start to end. You can still trim it here later (Trim on the Music page), or shorten each clip in the Music cut.</Info>
           <span className="grow" />
           {queued > 0 && <span className="muted small">{queued} more song{queued > 1 ? "s" : ""} to trim</span>}
           <button className="btn btn-primary" onClick={() => onSave(trimIn, trimOut)}>Done</button>
