@@ -1,4 +1,4 @@
-import { FFmpeg } from "@ffmpeg/ffmpeg";
+import { FFFSType, FFmpeg } from "@ffmpeg/ffmpeg";
 import coreURL from "@ffmpeg/core?url";
 import wasmURL from "@ffmpeg/core/wasm?url";
 import { encodeWav } from "./audio/engine";
@@ -25,6 +25,20 @@ function ffmpeg() {
 
 export const ffmpegReady = () => instance !== null;
 
+// Lets ffmpeg read the video straight from the file, a piece at a time, instead of copying it all in. (A phone video
+// is often 2 GB or more, and the browser can't hold a file that big in memory in one piece.) Returns the path to use
+// with -i, and a function that lets go of it.
+let mounts = 0;
+async function mountVideo(f: FFmpeg, video: Blob): Promise<[string, () => Promise<void>]> {
+  const dir = `/video-${++mounts}`;
+  await f.createDir(dir);
+  await f.mount(FFFSType.WORKERFS, { blobs: [{ name: "input", data: video }] }, dir);
+  return [`${dir}/input`, async () => {
+    await f.unmount(dir).catch(() => {});
+    await f.deleteDir(dir).catch(() => {});
+  }];
+}
+
 // Stop an export in progress. (ffmpeg.wasm can only stop by shutting down; it's loaded again next time.)
 export function cancelExport() {
   instance?.terminate();
@@ -34,10 +48,10 @@ export function cancelExport() {
 // Each audio track of a video as a 48 kHz stereo WAV (for videos whose sound the browser can't read itself).
 export async function* extractAudioTracks(video: Blob, maxTracks = 4): AsyncGenerator<Uint8Array> {
   const f = await ffmpeg();
+  const [input, release] = await mountVideo(f, video);
   try {
-    await f.writeFile("probe-in", new Uint8Array(await video.arrayBuffer()));
     for (let i = 0; i < maxTracks; i++) {
-      const code = await f.exec(["-v", "error", "-i", "probe-in", "-map", `0:a:${i}`, "-vn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", "-y", "probe.wav"]);
+      const code = await f.exec(["-v", "error", "-i", input, "-map", `0:a:${i}`, "-vn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_s16le", "-y", "probe.wav"]);
       if (code !== 0) {
         await f.deleteFile("probe.wav").catch(() => {});
         if (i > 0) break; // no more tracks
@@ -48,7 +62,8 @@ export async function* extractAudioTracks(video: Blob, maxTracks = 4): AsyncGene
       if (data instanceof Uint8Array && data.length > 1000) yield data;
     }
   } finally {
-    for (const name of ["probe-in", "probe.wav"]) await f.deleteFile(name).catch(() => {});
+    await f.deleteFile("probe.wav").catch(() => {});
+    await release();
   }
 }
 
@@ -73,8 +88,8 @@ export async function exportMp4({ video, segments, look, sound, height, overlay,
     if (m) onProgress(Math.min(1, (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) / (total || 1)));
   };
   f.on("log", onLog);
+  const [input, release] = await mountVideo(f, video);
   try {
-    await f.writeFile("input", new Uint8Array(await video.arrayBuffer()));
     await f.writeFile("sound.wav", new Uint8Array(await encodeWav(sound).arrayBuffer()));
     if (overlay) await f.writeFile("fx.h264", overlay.h264);
     const parts = segments.map((s, i) => `[0:v]trim=start=${s.in.toFixed(3)}:end=${s.out.toFixed(3)},setpts=PTS-STARTPTS[v${i}]`);
@@ -88,7 +103,7 @@ export async function exportMp4({ video, segments, look, sound, height, overlay,
       : `${base},format=yuv420p[out]`;
     const graph = [...parts, joined, finish].filter(Boolean).join(";");
     const code = await f.exec([
-      "-i", "input", "-i", "sound.wav",
+      "-i", input, "-i", "sound.wav",
       ...(overlay ? ["-f", "h264", "-framerate", String(overlay.fps), "-i", "fx.h264"] : []),
       "-filter_complex", graph,
       "-map", "[out]", "-map", "1:a",
@@ -103,6 +118,7 @@ export async function exportMp4({ video, segments, look, sound, height, overlay,
     return new Blob([data as Uint8Array<ArrayBuffer>], { type: "video/mp4" });
   } finally {
     f.off("log", onLog);
-    for (const name of ["input", "sound.wav", "fx.h264", "out.mp4"]) await f.deleteFile(name).catch(() => {});
+    for (const name of ["sound.wav", "fx.h264", "out.mp4"]) await f.deleteFile(name).catch(() => {});
+    await release();
   }
 }

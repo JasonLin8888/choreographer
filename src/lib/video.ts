@@ -109,11 +109,15 @@ export const trusted = (r: SyncResult) => r.confidence >= 4 && r.match >= 0.3;
 // silent, ffmpeg (the export engine) pulls each audio track out as plain WAV and the first one with sound is used.
 export async function decodeVideoAudio(blob: Blob, ctx: BaseAudioContext) {
   let direct: AudioBuffer | null = null;
-  try {
-    direct = await ctx.decodeAudioData(await blob.arrayBuffer());
-    if (!isSilent(direct)) return direct;
-  } catch {
-    // fall through to ffmpeg
+  // The browser can only decode a video it can hold in memory whole; a big phone video (often 2 GB or more) goes
+  // straight to ffmpeg, which reads it a piece at a time.
+  if (blob.size < 1e9) {
+    try {
+      direct = await ctx.decodeAudioData(await blob.arrayBuffer());
+      if (!isSilent(direct)) return direct;
+    } catch {
+      // fall through to ffmpeg
+    }
   }
   const { extractAudioTracks } = await import("./exportVideo");
   for await (const wav of extractAudioTracks(blob)) {
