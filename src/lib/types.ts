@@ -25,6 +25,9 @@ export interface Source {
   // The time (in the song) of a count 1. Every beat is count1 + k * 60 / bpm, for any whole k.
   count1: number;
   bpmSource: "detected" | "manual" | "tapped";
+  // "Not now" on the lyrics' count suggestion: which suggestion was turned down, for which counts. It shows again only
+  // if the counts or the suggestion change (new lyrics, a new tempo).
+  phraseDeclined?: string;
   // The part of the song to use, set in the trimmer on the Music page. A song added to the cut starts out trimmed to it.
   trimIn?: number;
   trimOut?: number;

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { timedLines } from "../../lib/lyrics";
 import { guessPhrase, phraseScore, worthSuggesting } from "../../lib/phrase";
 import { useProject } from "../../lib/store";
@@ -11,7 +11,6 @@ import { formatTime } from "../../lib/util";
 
 export function PhraseSuggestion({ source }: { source: Source }) {
   const n = useProject((s) => s.project?.countsPerPhrase ?? 8);
-  const [hidden, setHidden] = useState<string | null>(null);
   const lyrics = source.lyrics;
   const guess = useMemo(() => {
     if (!lyrics || lyrics.instrumental) return null;
@@ -21,8 +20,12 @@ export function PhraseSuggestion({ source }: { source: Source }) {
     const first = g ? lines.find((l) => phraseScore([l.songTime], g.bpm, g.count1, n) === 1) : undefined;
     return g && { ...g, first };
   }, [lyrics, source.bpm, source.count1, source.duration, n]);
-  const key = guess ? `${guess.bpm}:${guess.count1}` : null;
-  if (!guess || !worthSuggesting(guess) || hidden === key) return null;
+  // The counts now and the suggested ones: "Not now" is saved with the song against this, so it stays hidden until
+  // either changes.
+  const key = guess ? `${source.bpm}:${source.count1.toFixed(3)}>${guess.bpm}:${guess.count1.toFixed(3)}` : null;
+  if (!guess || !worthSuggesting(guess) || source.phraseDeclined === key) return null;
+  const decline = () =>
+    useProject.getState().commit((p) => ({ ...p, sources: p.sources.map((s) => (s.id === source.id ? { ...s, phraseDeclined: key! } : s)) }));
 
   const apply = () =>
     useProject.getState().commit((p) => ({ ...p, sources: p.sources.map((s) => (s.id === source.id ? { ...s, bpm: guess.bpm, count1: guess.count1 } : s)) }));
@@ -36,7 +39,7 @@ export function PhraseSuggestion({ source }: { source: Source }) {
       </p>
       <div className="row">
         <button className="btn btn-sm btn-primary" onClick={apply}>Use it</button>
-        <button className="btn btn-sm btn-ghost" onClick={() => setHidden(key)}>Not now</button>
+        <button className="btn btn-sm btn-ghost" onClick={decline}>Not now</button>
       </div>
     </div>
   );
