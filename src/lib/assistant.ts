@@ -11,7 +11,7 @@ import type { Project, Take } from "./types";
 import { formatTime } from "./util";
 
 // Groovy's assistant choreographer (the page's side): gathers what Claude should know about a moment in the dance,
-// sends it to the server (api/assistant.js, which holds the key and calls Claude through Harvard HUIT), and gives back
+// sends it to the server (api/assistant.js, which holds the key and calls Claude through the Claude API), and gives back
 // ideas. Sources and history come only from the dance library (src/data/danceLibrary.ts); the server keeps the ids
 // Claude cites and drops any it made up.
 
