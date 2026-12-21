@@ -413,7 +413,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
         <div className="bin-card bin-silence" onPointerDown={(e) => onBinDown(e, makeSilence(0, 1))} title="Drag to the start, between songs, or to the end. Click to put it at the end.">
           <span className="bin-grip" aria-hidden="true">⋮⋮</span>
           <span className="bin-name">Silence</span>
-          <span className="muted small">1 s · drag it into the cut</span>
+          <span className="muted small">Default 1 s (change it after) · drag it into the cut</span>
         </div>
         <button className="bin-add" onClick={onAddMusic}><Icon name="plus" size={16} /> Add or trim music</button>
       </section>
