@@ -1,5 +1,5 @@
 import { activeClipAt, clipEnd, timelineDuration, timelineTicks, toSongTime, toTimelineTime } from "./counts";
-import { lineTime } from "./lyrics";
+import { timedLines } from "./lyrics";
 import type { Clip, Note, Project } from "./types";
 
 // The notes stage's "script": the music cut laid out as a column of 8-counts (or 6s or 4s), each with the lyrics sung
@@ -19,6 +19,7 @@ export interface ScriptLine {
   sourceId: string;
   text: string;
   carried: boolean; // started before this clip did
+  index: number; // the line's place in its song's lyrics.lines
 }
 
 export interface Block {
@@ -66,22 +67,25 @@ export function buildScript(project: Project): Block[] {
   return blocks;
 }
 
-// Every lyric line heard in the cut, in timeline order.
+// Every lyric line heard in the cut, in timeline order. Lyrics are in the song's own time, so a song trimmed to start
+// later (clip.in > 0) or moved along the cut shows the same lines at the same moments of the music. Lines without a
+// time (tapping stopped part way) are left out until they're timed.
 export function scriptLines(project: Project): ScriptLine[] {
   const lines: ScriptLine[] = [];
   for (const clip of project.clips) {
+    if (clip.silence) continue;
     const source = project.sources.find((s) => s.id === clip.sourceId);
     const lyrics = source?.lyrics;
-    if (!lyrics?.synced || !lyrics.lines.length) continue;
-    const timed = lyrics.lines.map((line, i) => ({ text: line.text, songTime: lineTime(lyrics, line), i }));
+    if (!lyrics || lyrics.instrumental || !lyrics.lines.length) continue;
+    const timed = timedLines(lyrics);
     timed.forEach((line, i) => {
       const next = timed[i + 1]?.songTime ?? source!.duration;
       if (next <= clip.in + 0.25 || line.songTime >= clip.out) return;
       const carried = line.songTime < clip.in;
-      if (carried && !line.text) return;
+      if (carried && !line.line.text) return;
       const time = toTimelineTime(clip, Math.max(line.songTime, clip.in));
       if (activeClipAt(project, time + 1e-4)?.id !== clip.id) return;
-      lines.push({ key: `${clip.id}:${line.i}`, time, end: toTimelineTime(clip, Math.min(next, clip.out)), songTime: line.songTime, sourceId: clip.sourceId, text: line.text, carried });
+      lines.push({ key: `${clip.id}:${line.index}`, time, end: toTimelineTime(clip, Math.min(next, clip.out)), songTime: line.songTime, sourceId: clip.sourceId, text: line.line.text, carried, index: line.index });
     });
   }
   return lines.sort((a, b) => a.time - b.time);

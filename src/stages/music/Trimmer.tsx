@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { NumberField } from "../../components/NumberField";
 import { PEAKS_PER_SECOND } from "../../lib/audio/analysis";
 import { engine } from "../../lib/audio/engine";
+import { getMedia } from "../../lib/media";
 import { songTrim } from "../../lib/project";
 import type { Source } from "../../lib/types";
-import { clamp, formatPrecise, formatTime } from "../../lib/util";
+import { clamp, formatPrecise, formatTime, SPEEDS, speedLabel } from "../../lib/util";
 
 const HEIGHT = 120;
 const MIN_LENGTH = 0.5;
+const SNAP_PX = 10; // a handle let go this close to the playhead lands on it
+const HEAR = 5; // seconds played by "Hear the first/last"
 
 // The whole song's waveform.
 function SongWave({ source, width, ready }: { source: Source; width: number; ready: boolean }) {
@@ -43,24 +47,44 @@ function SongWave({ source, width, ready }: { source: Source; width: number; rea
   return <canvas ref={canvas} className="trim-wave" style={{ width, height: HEIGHT }} />;
 }
 
-// Pick the part of a song to use: two big handles on the whole song, by ear.
+// Pick the part of a song to use: two handles on the whole song, by ear. The song plays through its own <audio>
+// element, so it can be slowed down without going lower.
 export function Trimmer({ source, queued, onSave, onClose }: { source: Source; queued: number; onSave: (trimIn: number, trimOut: number) => void; onClose: () => void }) {
   const start = songTrim(source);
   const [trimIn, setTrimIn] = useState(start.trimIn);
   const [trimOut, setTrimOut] = useState(start.trimOut);
   const [ready, setReady] = useState(engine.peaks.has(source.id));
   const [width, setWidth] = useState(0);
-  const [playhead, setPlayhead] = useState<number | null>(null);
+  const [playhead, setPlayhead] = useState(start.trimIn);
+  const [playing, setPlaying] = useState(false);
+  const [rate, setRate] = useState(1);
+  const [hover, setHover] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const stopAt = useRef<number | null>(null);
   const dragging = useRef<"in" | "out" | null>(null);
   const duration = source.duration;
 
+  // Load the song: its waveform (from the engine) and the file for the <audio> element.
   useEffect(() => {
     let alive = true;
+    let url = "";
+    if (engine.playing) engine.pause();
     void engine.load(source).then(() => alive && setReady(true));
+    void getMedia(source).then((blob) => {
+      if (!alive || !blob) return;
+      url = URL.createObjectURL(blob);
+      const el = new Audio(url);
+      el.preservesPitch = true;
+      el.addEventListener("pause", () => setPlaying(false));
+      el.addEventListener("play", () => setPlaying(true));
+      audio.current = el;
+    });
     return () => {
       alive = false;
-      engine.stopSolo();
+      audio.current?.pause();
+      audio.current = null;
+      if (url) URL.revokeObjectURL(url);
     };
   }, [source]);
 
@@ -73,93 +97,190 @@ export function Trimmer({ source, queued, onSave, onClose }: { source: Source; q
     return () => observer.disconnect();
   }, []);
 
-  // Follow what's playing.
+  // Follow what's playing, and stop at the end of a "hear" clip.
   useEffect(() => {
+    if (!playing) return;
     let frame = 0;
     const loop = () => {
-      setPlayhead(engine.soloPosition());
+      const el = audio.current;
+      if (!el) return;
+      if (stopAt.current !== null && el.currentTime >= stopAt.current) {
+        el.pause();
+        el.currentTime = stopAt.current;
+        stopAt.current = null;
+      }
+      setPlayhead(el.currentTime);
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [playing]);
 
   const x = (t: number) => (t / duration) * width;
   const timeAt = (clientX: number) => {
     const rect = box.current!.getBoundingClientRect();
     return clamp(((clientX - rect.left) / rect.width) * duration, 0, duration);
   };
+  // A handle let go near the paused playhead lands exactly on it.
+  const snapToPlayhead = (t: number) => (Math.abs(x(t) - x(playhead)) <= SNAP_PX ? playhead : t);
   const setIn = (t: number) => setTrimIn(clamp(t, 0, trimOut - MIN_LENGTH));
   const setOut = (t: number) => setTrimOut(clamp(t, trimIn + MIN_LENGTH, duration));
-  const play = (from: number, to = trimOut) => void engine.playSource(source, clamp(from, 0, duration), clamp(to, 0, duration));
-  const playing = playhead !== null;
+
+  function play(from: number, to: number | null = null) {
+    const el = audio.current;
+    if (!el) return;
+    el.playbackRate = rate;
+    el.currentTime = clamp(from, 0, duration);
+    stopAt.current = to === null ? null : clamp(to, 0, duration);
+    setPlayhead(el.currentTime);
+    void el.play();
+  }
+  function seek(t: number) {
+    const time = clamp(t, 0, duration);
+    setPlayhead(time);
+    const el = audio.current;
+    if (el) el.currentTime = time;
+  }
+  function toggle() {
+    const el = audio.current;
+    if (!el) return;
+    if (playing) el.pause();
+    else play(playhead >= duration - 0.05 ? trimIn : playhead);
+  }
+  function changeRate(r: number) {
+    setRate(r);
+    if (audio.current) audio.current.playbackRate = r;
+  }
+
+  // Keys: Space plays and pauses, the arrows skip 5 seconds, [ and ] set the start and end at the playhead.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
+      if (e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        toggle();
+      } else if (e.key === "ArrowLeft") seek(playhead - 5);
+      else if (e.key === "ArrowRight") seek(playhead + 5);
+      else if (e.key === "[") setIn(playhead);
+      else if (e.key === "]") setOut(playhead);
+      else if (e.key === "Escape") onClose();
+      else return;
+      e.stopPropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
 
   function onPointerDown(e: React.PointerEvent) {
-    const handle = (e.target as HTMLElement).dataset.handle as "in" | "out" | undefined;
+    const handle = (e.target as HTMLElement).closest<HTMLElement>("[data-handle]")?.dataset.handle as "in" | "out" | undefined;
     if (handle) {
       e.preventDefault();
       dragging.current = handle;
       e.currentTarget.setPointerCapture(e.pointerId);
       return;
     }
-    // A click on the song plays from there.
-    play(timeAt(e.clientX), Math.max(timeAt(e.clientX) + 1, trimOut));
+    // A click on the song moves the playhead there (and keeps playing from there if it was playing).
+    seek(timeAt(e.clientX));
   }
   function onPointerMove(e: React.PointerEvent) {
-    if (dragging.current === "in") setIn(timeAt(e.clientX));
-    if (dragging.current === "out") setOut(timeAt(e.clientX));
+    setHover(timeAt(e.clientX));
+    if (dragging.current === "in") setIn(snapToPlayhead(timeAt(e.clientX)));
+    if (dragging.current === "out") setOut(snapToPlayhead(timeAt(e.clientX)));
   }
   function onPointerUp() {
     const which = dragging.current;
     dragging.current = null;
-    // Let go of a handle, and hear it: the start plays from the handle, the end plays its last 4 seconds.
-    if (which === "in") play(trimIn, Math.min(trimOut, trimIn + 6));
-    if (which === "out") play(Math.max(trimIn, trimOut - 4), trimOut);
+    // Let go of a handle, and hear it.
+    if (which === "in") play(trimIn, Math.min(trimOut, trimIn + HEAR));
+    if (which === "out") play(Math.max(trimIn, trimOut - HEAR), trimOut);
   }
 
-  const nudges = [-1, -0.1, 0.1, 1];
+  const firstSeconds = Math.min(HEAR, trimOut - trimIn);
+  const nudgePair = (set: (t: number) => void, at: number, step: number) => (
+    <span className="nudge-pair">
+      <button className="btn btn-sm" onClick={() => set(at - step)}>−{step} s</button>
+      <button className="btn btn-sm" onClick={() => set(at + step)}>+{step} s</button>
+    </span>
+  );
+
   return (
     <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal trimmer" role="dialog" aria-label={`Trim ${source.name}`}>
         <header className="modal-head">
           <h2>Trim “{source.name}”</h2>
-          <button className="icon-btn" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
+          <button className="icon-btn" aria-label="Close" title="Close (Esc)" onClick={onClose}><Icon name="x" /></button>
         </header>
-        <p className="muted small">Drag the two handles to the part you want in the cut. Click anywhere on the song to hear it from there. You can fine-tune the trim in the Music cut too.</p>
+        <p className="muted small">Drag the two handles to the part you want in the cut. Click the song to move the playhead there; a handle let go near the playhead snaps to it.</p>
 
-        <div ref={box} className="trim-box" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}>
-          <SongWave source={source} width={width} ready={ready} />
-          <div className="trim-out-shade" style={{ left: 0, width: x(trimIn) }} />
-          <div className="trim-out-shade" style={{ left: x(trimOut), right: 0 }} />
-          <div className="trim-keep" style={{ left: x(trimIn), width: x(trimOut) - x(trimIn) }} />
-          <div className="trim-handle" data-handle="in" style={{ left: x(trimIn) }} title="Drag to set where the song starts"><span data-handle="in">Start</span></div>
-          <div className="trim-handle trim-handle-end" data-handle="out" style={{ left: x(trimOut) }} title="Drag to set where the song ends"><span data-handle="out">End</span></div>
-          {playhead !== null && <div className="trim-playhead" style={{ left: x(playhead) }} />}
+        <div
+          ref={box}
+          className="trim-box"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerLeave={() => setHover(null)}
+          onPointerUp={onPointerUp}
+        >
+          <div className="trim-wave-wrap">
+            <SongWave source={source} width={width} ready={ready} />
+            <div className="trim-out-shade" style={{ left: 0, width: x(trimIn) }} />
+            <div className="trim-out-shade" style={{ left: x(trimOut), right: 0 }} />
+            <div className="trim-keep" style={{ left: x(trimIn), width: x(trimOut) - x(trimIn) }} />
+          </div>
+          {hover !== null && !dragging.current && (
+            <div className="trim-hover" style={{ left: x(hover) }}><span>{formatPrecise(hover)}</span></div>
+          )}
+          <div className="trim-playhead" style={{ left: x(playhead) }} />
+          <div className="trim-handle" data-handle="in" style={{ left: x(trimIn) }} title="Drag to set where the song starts">
+            <span className="trim-knob" data-handle="in">Start</span>
+          </div>
+          <div className="trim-handle trim-handle-end" data-handle="out" style={{ left: x(trimOut) }} title="Drag to set where the song ends">
+            <span className="trim-knob" data-handle="out">End</span>
+          </div>
           {!ready && <p className="trim-loading muted small">Loading the song…</p>}
         </div>
-        <div className="trim-scale muted small"><span>0:00</span><span>{formatTime(duration)}</span></div>
+        <div className="trim-scale muted small"><span>0:00</span><span>{formatPrecise(playhead)}</span><span>{formatTime(duration)}</span></div>
+
+        <div className="trim-transport">
+          <button className="icon-btn" title="Back 5 seconds (←)" aria-label="Back 5 seconds" onClick={() => seek(playhead - 5)}><Icon name="back5" /></button>
+          <button className="play-btn" title={playing ? "Pause (Space)" : "Play (Space)"} aria-label={playing ? "Pause" : "Play"} onClick={toggle}><Icon name={playing ? "pause" : "play"} size={20} /></button>
+          <button className="icon-btn" title="Forward 5 seconds (→)" aria-label="Forward 5 seconds" onClick={() => seek(playhead + 5)}><Icon name="fwd5" /></button>
+          <div className="seg speed" role="group" aria-label="Speed">
+            <span className="seg-label">Speed</span>
+            {SPEEDS.map((s) => <button key={s} aria-pressed={rate === s} onClick={() => changeRate(s)}>{speedLabel(s)}</button>)}
+          </div>
+        </div>
 
         <div className="trim-controls">
           <div className="trim-side">
-            <strong>Starts at {formatPrecise(trimIn)}</strong>
+            <label className="trim-time">Starts at <NumberField value={trimIn} min={0} max={trimOut - MIN_LENGTH} step={0.01} unit="s" onChange={setIn} label="Start time in seconds" /></label>
             <div className="row">
-              {nudges.map((d) => <button key={d} className="btn btn-sm" onClick={() => setIn(trimIn + d)}>{d > 0 ? "+" : "−"}{Math.abs(d)} s</button>)}
+              {nudgePair(setIn, trimIn, 1)}
+              {nudgePair(setIn, trimIn, 0.1)}
             </div>
-            <button className="btn btn-sm" onClick={() => play(trimIn, Math.min(trimOut, trimIn + 6))}><Icon name="play" size={14} /> Hear the start</button>
+            <div className="row">
+              <button className="btn btn-sm" title="Set the start at the playhead ([)" onClick={() => setIn(playhead)}>Start at the playhead <kbd>[</kbd></button>
+              <button className="btn btn-sm" onClick={() => play(trimIn, trimIn + firstSeconds)}><Icon name="play" size={14} /> Hear the first {Math.round(firstSeconds * 10) / 10} s</button>
+            </div>
           </div>
           <div className="trim-middle">
             <span className="muted small">Keeping</span>
             <strong className="trim-length">{formatTime(trimOut - trimIn)}</strong>
-            <button className="btn btn-sm" onClick={() => (playing ? engine.stopSolo() : play(trimIn))}><Icon name={playing ? "pause" : "play"} size={14} /> {playing ? "Stop" : "Play the part"}</button>
+            <button className="btn btn-sm" onClick={() => play(trimIn, trimOut)}><Icon name="play" size={14} /> Play the part</button>
           </div>
           <div className="trim-side trim-side-end">
-            <strong>Ends at {formatPrecise(trimOut)}</strong>
+            <label className="trim-time">Ends at <NumberField value={trimOut} min={trimIn + MIN_LENGTH} max={duration} step={0.01} unit="s" onChange={setOut} label="End time in seconds" /></label>
             <div className="row">
-              {nudges.map((d) => <button key={d} className="btn btn-sm" onClick={() => setOut(trimOut + d)}>{d > 0 ? "+" : "−"}{Math.abs(d)} s</button>)}
+              {nudgePair(setOut, trimOut, 1)}
+              {nudgePair(setOut, trimOut, 0.1)}
             </div>
-            <button className="btn btn-sm" onClick={() => play(Math.max(trimIn, trimOut - 4), trimOut)}><Icon name="play" size={14} /> Hear the end</button>
+            <div className="row">
+              <button className="btn btn-sm" title="Set the end at the playhead (])" onClick={() => setOut(playhead)}>End at the playhead <kbd>]</kbd></button>
+              <button className="btn btn-sm" onClick={() => play(Math.max(trimIn, trimOut - HEAR), trimOut)}><Icon name="play" size={14} /> Hear the last {Math.round(firstSeconds * 10) / 10} s</button>
+            </div>
           </div>
         </div>
+        <p className="keys-hint muted small">Keys: <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> 5 seconds back/forward · <kbd>[</kbd> start here · <kbd>]</kbd> end here · <kbd>Esc</kbd> close</p>
 
         <footer className="trim-footer">
           <button className="btn" onClick={() => onSave(0, duration)}>Keep the whole song</button>

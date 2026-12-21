@@ -1,21 +1,22 @@
-import { useRef, useState } from "react";
-import { DANCER_RADIUS, DEPTH, HALF_WIDTH, WING, clampToStage, snap, type Shown } from "../../lib/blocking";
+import { useMemo, useRef, useState } from "react";
+import { DANCER_RADIUS, WING_WIDTH, dropSpot, stageSizeOf, type Shown, type StageSize } from "../../lib/blocking";
+import { useProject } from "../../lib/store";
 import type { Dancer, Spot } from "../../lib/types";
 
 // The stage from above, audience at the bottom, with a grid and numbered marks along the front edge. Dancers waiting
-// offstage stand in the wings on either side. In a formation, dancers can be dragged (several at once after
-// shift-clicking or drawing a box around them); dragging one into the wings takes them offstage.
+// offstage stand in the wings on either side, which have the same grid (where they wait matters). In a formation,
+// dancers can be dragged (several at once after shift-clicking or drawing a box around them); dragging one into the
+// wings takes them offstage, to the spot they're dropped on. The stage's size is the dance's (Project.stageSize).
 
-const PAD = 1.1;
-const VIEW = { x: -(WING + PAD), y: -0.7, w: 2 * (WING + PAD), h: DEPTH + 2.2 };
-
-interface Props {
+export interface StageViewProps {
   dancers: Dancer[];
   labels: Map<string, string>;
   shown: Map<string, Shown>;
   editable: boolean;
   selected: Set<string>;
   snapStep: number;
+  grid?: number; // the grid drawn, in squares (1, ½, or 0 for none); a full grid when left out
+  size?: StageSize; // the dance's stage size when left out
   showNames: boolean;
   paths?: { id: string; d: string; color: string; warn: boolean }[];
   flagged?: Set<string>;
@@ -26,8 +27,13 @@ interface Props {
 
 type Drag = { kind: "move"; ids: string[]; from: { x: number; y: number }; dx: number; dy: number; moved: boolean } | { kind: "box"; from: { x: number; y: number }; to: { x: number; y: number }; additive: boolean };
 
-export function StageView({ dancers, labels, shown, editable, selected, snapStep, showNames, paths = [], flagged, focus, onSelect, onDrop }: Props) {
+export function StageView({ dancers, labels, shown, editable, selected, snapStep, grid = 1, size: given, showNames, paths = [], flagged, focus, onSelect, onDrop }: StageViewProps) {
   const svg = useRef<SVGSVGElement>(null);
+  const stageSize = useProject((s) => s.project?.stageSize);
+  const size = useMemo(() => given ?? stageSizeOf(stageSize), [given, stageSize]);
+  const { halfWidth: HALF_WIDTH, depth: DEPTH } = size;
+  const outer = HALF_WIDTH + WING_WIDTH;
+  const VIEW = { x: -(outer + 0.3), y: -0.7, w: 2 * (outer + 0.3), h: DEPTH + 2.2 };
   const [drag, setDrag] = useState<Drag | null>(null);
 
   // Pointer position in stage units (y measured from the front edge).
@@ -74,7 +80,7 @@ export function StageView({ dancers, labels, shown, editable, selected, snapStep
         if (!at) continue;
         const x = at.x + drag.dx;
         const y = at.y + drag.dy;
-        spots[id] = Math.abs(x) > HALF_WIDTH + 0.4 ? null : clampToStage({ x: snap(x, snapStep), y: snap(y, snapStep) });
+        spots[id] = dropSpot(x, y, snapStep, size);
       }
       onDrop(spots);
     } else if (drag.kind === "box") {
@@ -94,9 +100,18 @@ export function StageView({ dancers, labels, shown, editable, selected, snapStep
   }
 
   const marks = [];
-  for (let k = -HALF_WIDTH; k <= HALF_WIDTH; k++) marks.push(k);
-  const rows = [];
-  for (let k = 1; k < DEPTH; k++) rows.push(k);
+  for (let k = -Math.floor(HALF_WIDTH); k <= HALF_WIDTH; k++) marks.push(k);
+  // Grid lines every `grid` squares, across the stage and both wings (none when the grid is off, but the center lines).
+  const cls = (v: number, center: boolean) => `grid${center ? " center" : Math.abs(v % 1) > 1e-6 ? " half" : Math.abs(v % 2) === 1 ? " minor" : ""}`;
+  const columns: number[] = [];
+  const rows: number[] = [];
+  if (grid > 0) {
+    for (let k = Math.ceil(-outer / grid); k * grid <= outer + 1e-6; k++) columns.push(Math.round(k * grid * 1000) / 1000);
+    for (let k = 1; k * grid < DEPTH - 1e-6; k++) rows.push(Math.round(k * grid * 1000) / 1000);
+  } else {
+    columns.push(0);
+    if (DEPTH % 2 === 0) rows.push(DEPTH / 2);
+  }
 
   const dragging = drag?.kind === "move" && drag.moved ? drag : null;
   const focused = new Set(focus == null ? [] : Array.isArray(focus) ? focus : [focus]);
@@ -116,14 +131,16 @@ export function StageView({ dancers, labels, shown, editable, selected, snapStep
       role="application"
       aria-label="Stage"
     >
-      <rect className="wing" x={-(WING + PAD) + 0.1} y={0} width={WING + PAD - HALF_WIDTH - 0.35} height={DEPTH} rx={0.3} />
-      <rect className="wing" x={HALF_WIDTH + 0.25} y={0} width={WING + PAD - HALF_WIDTH - 0.35} height={DEPTH} rx={0.3} />
-      <text className="wing-label" x={-(HALF_WIDTH + 1.25)} y={DEPTH + 0.55}>Offstage</text>
-      <text className="wing-label" x={HALF_WIDTH + 1.25} y={DEPTH + 0.55}>Offstage</text>
+      <rect className="wing" x={-outer} y={0} width={WING_WIDTH} height={DEPTH} />
+      <rect className="wing" x={HALF_WIDTH} y={0} width={WING_WIDTH} height={DEPTH} />
+      <text className="wing-label" x={-(HALF_WIDTH + WING_WIDTH / 2)} y={DEPTH + 0.55}>Offstage</text>
+      <text className="wing-label" x={HALF_WIDTH + WING_WIDTH / 2} y={DEPTH + 0.55}>Offstage</text>
 
       <rect className="stage-floor" x={-HALF_WIDTH} y={0} width={2 * HALF_WIDTH} height={DEPTH} />
-      {marks.map((k) => <line key={`v${k}`} className={`grid${k === 0 ? " center" : k % 2 ? " minor" : ""}`} x1={k} x2={k} y1={0} y2={DEPTH} />)}
-      {rows.map((k) => <line key={`h${k}`} className={`grid${k === DEPTH / 2 ? " center" : k % 2 ? " minor" : ""}`} x1={-HALF_WIDTH} x2={HALF_WIDTH} y1={DEPTH - k} y2={DEPTH - k} />)}
+      {columns.map((k) => <line key={`v${k}`} className={`${cls(k, k === 0)}${Math.abs(k) > HALF_WIDTH + 1e-6 ? " in-wing" : ""}`} x1={k} x2={k} y1={0} y2={DEPTH} />)}
+      {rows.map((k) => <line key={`h${k}`} className={cls(k, k === DEPTH / 2)} x1={-outer} x2={outer} y1={DEPTH - k} y2={DEPTH - k} />)}
+      <line className="side-edge" x1={-HALF_WIDTH} x2={-HALF_WIDTH} y1={0} y2={DEPTH} />
+      <line className="side-edge" x1={HALF_WIDTH} x2={HALF_WIDTH} y1={0} y2={DEPTH} />
       <line className="front-edge" x1={-HALF_WIDTH} x2={HALF_WIDTH} y1={DEPTH} y2={DEPTH} />
       {marks.filter((k) => k % 2 === 0).map((k) => <text key={`m${k}`} className="mark" x={k} y={DEPTH + 0.55}>{Math.abs(k)}</text>)}
       <text className="audience" x={0} y={DEPTH + 1.25}>AUDIENCE</text>

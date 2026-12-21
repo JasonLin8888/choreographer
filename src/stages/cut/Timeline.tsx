@@ -11,7 +11,7 @@ export const TRACK_H = 76;
 export const RULER_H = 46;
 
 export type Ghost = { track: number; start: number; duration: number; valid: boolean; name: string };
-export type HandleKind = "move" | "trim-in" | "trim-out" | "fade-in" | "fade-out";
+export type HandleKind = "move" | "trim-in" | "trim-out" | "fade-in" | "fade-out" | "level-in" | "level-out";
 
 // A clip's waveform: the part of the song between its in and out points.
 const Waveform = memo(function Waveform({ sourceId, from, to, width, ready }: { sourceId: string; from: number; to: number; width: number; ready: number }) {
@@ -82,6 +82,9 @@ interface ClipProps {
   onHandle: (e: React.PointerEvent, clip: Clip, kind: HandleKind) => void;
 }
 
+// Where a fade's volume dot sits: full volume at the top, silent at the bottom (kept inside the block).
+const levelTop = (level = 0) => Math.min(TRACK_H - 15, Math.max(7, (1 - level) * (TRACK_H - 8)));
+
 // The fade drawn over a block: the shaded part is the volume taken away.
 function FadeShade({ clip, width, height }: { clip: Clip; width: number; height: number }) {
   const scale = width / Math.max(0.001, clipDuration(clip));
@@ -90,8 +93,8 @@ function FadeShade({ clip, width, height }: { clip: Clip; width: number; height:
   const shift = (points: string, dx: number) => points.split(" ").map((pt) => { const [x, y] = pt.split(","); return `${(Number(x) + dx).toFixed(1)},${y}`; }).join(" ");
   return (
     <svg className="fades" width={width} height={height} preserveAspectRatio="none">
-      {inW > 0 && <polygon points={`0,0 ${curvePoints(clip.fadeInShape ?? "even", false, inW, height)}`} />}
-      {outW > 0 && <polygon points={`${shift(curvePoints(clip.fadeOutShape ?? "even", true, outW, height), width - outW)} ${width},0`} />}
+      {inW > 0 && <polygon points={`0,0 ${curvePoints(clip.fadeInShape ?? "even", false, inW, height, 24, clip.fadeInFrom ?? 0)}`} />}
+      {outW > 0 && <polygon points={`${shift(curvePoints(clip.fadeOutShape ?? "even", true, outW, height, 24, clip.fadeOutTo ?? 0), width - outW)} ${width},0`} />}
     </svg>
   );
 }
@@ -135,6 +138,8 @@ function ClipView({ clip, source, pps, n, selected, dimmed, ready, fades, onHand
         {clip.muffle && <span className="clip-tag">muffled</span>}
       </div>
       <span className={`phrase-dot phrase-dot-end${endsOn ? " ok" : ""}`} title={endsOn ? "Ends on a count 1" : "Doesn't end on a count 1"} />
+      {fades && selected && clip.fadeIn > 0 && <span className="level-handle" style={{ left: 12, top: levelTop(clip.fadeInFrom) }} title="Drag up or down: the volume the song starts at" onPointerDown={(e) => { e.stopPropagation(); onHandle(e, clip, "level-in"); }} />}
+      {fades && selected && clip.fadeOut > 0 && <span className="level-handle" style={{ left: width - 24, top: levelTop(clip.fadeOutTo) }} title="Drag up or down: the volume the song ends at" onPointerDown={(e) => { e.stopPropagation(); onHandle(e, clip, "level-out"); }} />}
       {fades && <span className="fade-handle fade-handle-in" style={{ left: Math.max(2, fadeInW - 6) }} title="Drag to fade in" onPointerDown={(e) => { e.stopPropagation(); onHandle(e, clip, "fade-in"); }} />}
       {fades && <span className="fade-handle fade-handle-out" style={{ right: Math.max(2, fadeOutW - 6) }} title="Drag to fade out" onPointerDown={(e) => { e.stopPropagation(); onHandle(e, clip, "fade-out"); }} />}
       <span className="trim trim-in" title="Drag to trim the start" onPointerDown={(e) => { e.stopPropagation(); onHandle(e, clip, "trim-in"); }} />
@@ -190,20 +195,21 @@ interface TimelineProps {
   ready: number;
   rows: number;
   fades: boolean;
-  insertAt: number | null; // where a silence being dragged would go
   lanesRef: React.RefObject<HTMLDivElement | null>;
   onHandle: ClipProps["onHandle"];
   onRulerDown: (e: React.PointerEvent) => void;
   onBackground: () => void;
 }
 
-export function Timeline({ project, pps, width, selectedId, movingId, ghost, position, ready, rows, fades, insertAt, lanesRef, onHandle, onRulerDown, onBackground }: TimelineProps) {
-  const tracks = rows + (ghost && ghost.track >= rows ? 1 : 0);
+export function Timeline({ project, pps, width, selectedId, movingId, ghost, position, ready, rows, fades, lanesRef, onHandle, onRulerDown, onBackground }: TimelineProps) {
+  // One empty row under the others, to drag a clip onto when it should play at the same time as another.
+  const tracks = rows + 1;
   return (
     <div className="timeline" style={{ width: width + PAD * 2 }}>
       <Ruler project={project} pps={pps} width={width} onPointerDown={onRulerDown} />
       <div ref={lanesRef} className="lanes" style={{ height: tracks * TRACK_H }} onPointerDown={(e) => e.target === e.currentTarget && onBackground()}>
-        {Array.from({ length: tracks }, (_, i) => <div key={i} className="lane" style={{ top: i * TRACK_H, height: TRACK_H }} />)}
+        {Array.from({ length: tracks }, (_, i) => <div key={i} className={`lane${i === rows ? " lane-new" : ""}`} style={{ top: i * TRACK_H, height: TRACK_H }} />)}
+        {project.clips.length > 0 && <div className="lane-new-hint" style={{ top: rows * TRACK_H }}>Drag a clip here to play it at the same time as another (a new row)</div>}
         {project.clips.map((clip) => {
           if (clip.silence) return <SilenceView key={clip.id} clip={clip} pps={pps} selected={clip.id === selectedId} onHandle={onHandle} />;
           const source = project.sources.find((s) => s.id === clip.sourceId);
@@ -214,7 +220,6 @@ export function Timeline({ project, pps, width, selectedId, movingId, ghost, pos
             <span>{ghost.valid ? ghost.name : "No room here"}</span>
           </div>
         )}
-        {insertAt !== null && <div className="insert-marker" style={{ left: PAD + insertAt * pps - 2, height: tracks * TRACK_H }}><span>Silence here</span></div>}
       </div>
       <div className="playhead" style={{ left: PAD + position * pps, height: RULER_H + tracks * TRACK_H }}><span /></div>
     </div>

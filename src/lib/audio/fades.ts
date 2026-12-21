@@ -24,15 +24,16 @@ export function change(shape: FadeShape | undefined, x: number) {
   }
 }
 
-export const fadeInLevel = (shape: FadeShape | undefined, x: number) => change(shape, x);
-export const fadeOutLevel = (shape: FadeShape | undefined, x: number) => 1 - change(shape, x);
+// A fade-in rises from `from` (0 to 1) to full volume; a fade-out falls from full volume to `to`.
+export const fadeInLevel = (shape: FadeShape | undefined, x: number, from = 0) => from + (1 - from) * change(shape, x);
+export const fadeOutLevel = (shape: FadeShape | undefined, x: number, to = 0) => 1 - (1 - to) * change(shape, x);
 
 // A small drawing of the curve, as SVG points in a w × h box (volume up is up).
-export function curvePoints(shape: FadeShape, out: boolean, w: number, h: number, steps = 24) {
+export function curvePoints(shape: FadeShape, out: boolean, w: number, h: number, steps = 24, level = 0) {
   const points: string[] = [];
   for (let i = 0; i <= steps; i++) {
     const x = i / steps;
-    const v = out ? fadeOutLevel(shape, x) : fadeInLevel(shape, x);
+    const v = out ? fadeOutLevel(shape, x, level) : fadeInLevel(shape, x, level);
     points.push(`${(x * w).toFixed(1)},${((1 - v) * h).toFixed(1)}`);
   }
   return points.join(" ");

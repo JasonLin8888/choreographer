@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Icon } from "../../components/Icon";
 import type { HistoryEntry } from "../../lib/changes";
 import { useHistory } from "../../lib/localHistory";
-import { DEPTH, HALF_WIDTH } from "../../lib/blocking";
+import { stageSizeOf } from "../../lib/blocking";
 import { useProject } from "../../lib/store";
 import type { Dancer, Formation, Project } from "../../lib/types";
 import { relativeDate } from "../../lib/util";
@@ -35,12 +35,13 @@ export function restoreFormation(p: Project, old: Formation): Project {
 
 // A small floor plan of a formation: the stage, and each dancer as a dot in their color.
 export function FormationThumb({ formation, dancers }: { formation: Formation; dancers: Dancer[] }) {
+  const { halfWidth: HALF_WIDTH, depth: DEPTH } = stageSizeOf(useProject((s) => s.project?.stageSize));
   const color = (id: string) => formation.spots[id]?.color ?? dancers.find((d) => d.id === id)?.color ?? "#999";
   return (
     <svg className="formation-thumb" viewBox={`${-HALF_WIDTH - 0.5} -0.5 ${2 * HALF_WIDTH + 1} ${DEPTH + 1}`} aria-hidden>
       <rect x={-HALF_WIDTH} y={0} width={2 * HALF_WIDTH} height={DEPTH} rx={0.4} className="formation-thumb-floor" />
       {Object.entries(formation.spots)
-        .filter(([, s]) => Math.abs(s.x) <= HALF_WIDTH + 0.5)
+        .filter(([, s]) => Math.abs(s.x) <= HALF_WIDTH + 0.01)
         .map(([id, s]) => <circle key={id} cx={s.x} cy={DEPTH - s.y} r={0.55} fill={color(id)} />)}
     </svg>
   );

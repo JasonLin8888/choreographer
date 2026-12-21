@@ -43,7 +43,11 @@ export const FAST = 1.5; // stage units per count beyond which a move is flagged
 
 const SAMPLES = 36;
 const ease = (t: number) => t * t * (3 - 2 * t);
-const wingFor = (spot: Point) => ({ x: spot.x < 0 ? -WING : WING, y: spot.y });
+// halfWidth: the stage's half width (Blocking's stage size); dancers come in from and leave to the wing beside it.
+const wingFor = (spot: Point, halfWidth = HALF_WIDTH) => {
+  const wing = halfWidth + (WING - HALF_WIDTH);
+  return { x: spot.x < 0 ? -wing : wing, y: spot.y };
+};
 
 export function legAt(leg: Leg, progress: number): Point {
   const u = leg.delay >= 1 ? 1 : Math.min(1, Math.max(0, (progress - leg.delay) / (1 - leg.delay)));
@@ -74,7 +78,7 @@ export function legLength(leg: Leg) {
   return total;
 }
 
-const onStage = (p: Point) => Math.abs(p.x) <= HALF_WIDTH + 0.3;
+const onStage = (p: Point, halfWidth = HALF_WIDTH) => Math.abs(p.x) <= halfWidth + 0.3;
 
 function samples(leg: Leg) {
   const points: Point[] = [];
@@ -83,11 +87,11 @@ function samples(leg: Leg) {
 }
 
 // The closest two paths come (only counting moments when both dancers are on stage), and when.
-function closest(a: Point[], b: Point[]) {
+function closestOnStage(a: Point[], b: Point[], halfWidth = HALF_WIDTH) {
   let best = Infinity;
   let at = 0;
   for (let i = 0; i <= SAMPLES; i++) {
-    if (!onStage(a[i]) || !onStage(b[i])) continue;
+    if (!onStage(a[i], halfWidth) || !onStage(b[i], halfWidth)) continue;
     const d = Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y);
     if (d < best) [best, at] = [d, i / SAMPLES];
   }
@@ -97,14 +101,15 @@ function closest(a: Point[], b: Point[]) {
 const BOWS = [0, 0.6, -0.6, 1, -1, 1.5, -1.5, 2.2, -2.2];
 const DELAYS = [0, 0.15, 0.3, 0.45];
 
-export function planTransition(dancers: Dancer[], a: Formation, b: Formation, counts: number, planned = true): Plan {
+export function planTransition(dancers: Dancer[], a: Formation, b: Formation, counts: number, planned = true, halfWidth = HALF_WIDTH): Plan {
+  const closest = (p: Point[], q: Point[]) => closestOnStage(p, q, halfWidth);
   const base: { id: string; leg: Leg }[] = [];
   for (const d of dancers) {
     const p = a.spots[d.id];
     const q = b.spots[d.id];
     if (!p && !q) continue;
-    const from = p ? { x: p.x, y: p.y } : wingFor(q!);
-    const to = q ? { x: q.x, y: q.y } : wingFor(p!);
+    const from = p ? { x: p.x, y: p.y } : wingFor(q!, halfWidth);
+    const to = q ? { x: q.x, y: q.y } : wingFor(p!, halfWidth);
     base.push({ id: d.id, leg: { from, to, bow: 0, delay: 0, enters: !p, exits: !q } });
   }
   // Dancers who stay put are planned first (they're obstacles), then the longest moves.

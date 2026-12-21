@@ -15,8 +15,11 @@
     "@ffmpeg/util": "0.12.2",
     "firebase": "^13.5.1",
     "idb-keyval": "^6.3.0",
+    "kuromoji": "^0.1.2",
+    "pinyin-pro": "^3.29.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "wanakana": "^5.3.1",
     "web-audio-beat-detector": "^8.2.39",
     "zustand": "^5.1.0"
   },

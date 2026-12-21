@@ -217,16 +217,15 @@ function OwnerSettings({ project }: { project: Project }) {
                   {castOptions(person.dancerId).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
               )}
-              <select value={person.role} aria-label={`Role for ${address}`} onChange={(e) => {
-                if (e.target.value === "remove") {
-                  const { [address]: _gone, ...rest } = people;
-                  return void setPeople(rest);
-                }
-                void setPeople({ ...people, [address]: { ...person, role: e.target.value as Person["role"] } });
-              }}>
+              <select value={person.role} aria-label={`Role for ${address}`} onChange={(e) => void setPeople({ ...people, [address]: { ...person, role: e.target.value as Person["role"] } })}>
                 {INVITE_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-                <option value="remove">Remove access</option>
               </select>
+              <button className="icon-btn share-remove" title={`Remove ${person.name ?? address}`} aria-label={`Remove ${person.name ?? address}`} onClick={() => {
+                const { [address]: _gone, ...rest } = people;
+                void setPeople(rest);
+              }}>
+                <Icon name="trash" size={16} />
+              </button>
             </li>
           ))}
         </ul>
@@ -236,7 +235,7 @@ function OwnerSettings({ project }: { project: Project }) {
         <h3>General access</h3>
         <div className="share-general">
           <Icon name={link === "off" ? "lock" : "globe"} size={18} />
-          <select value={link === "off" ? "off" : "on"} aria-label="General access" onChange={(e) => void run(() => updateSharing(project.id, { link: e.target.value === "off" ? "off" : "view" }))}>
+          <select className="share-general-select" value={link === "off" ? "off" : "on"} aria-label="General access" onChange={(e) => void run(() => updateSharing(project.id, { link: e.target.value === "off" ? "off" : "view" }))}>
             <option value="off">Only people with access</option>
             <option value="on">Anyone with the link</option>
           </select>

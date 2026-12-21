@@ -48,6 +48,8 @@ export interface Lyrics {
   title?: string;
   artist?: string;
   offset: number; // seconds added to every line, to line LRCLIB's timing up with this file
+  translation?: string[]; // a translation pasted in by the choreographer, one per line, matched to `lines` in order
+  checked?: boolean; // the choreographer has checked the timing (or said it's fine)
 }
 
 // A note for building the choreography, pinned to a count or a lyric. Like everything placed in time, it points at a
@@ -85,6 +87,8 @@ export interface Clip {
   fadeOut: number; // seconds
   fadeInShape?: FadeShape; // even when missing
   fadeOutShape?: FadeShape;
+  fadeInFrom?: number; // the volume a fade-in starts at, 0 to 1 (0 when missing)
+  fadeOutTo?: number; // the volume a fade-out ends at, 0 to 1 (0 when missing)
   silence?: boolean;
 }
 
@@ -105,6 +109,7 @@ export interface Project {
   trackCount: number;
   cutLimit?: number; // seconds the cut should fit in (3 or 5 minutes); 180 when missing
   countsChecked?: boolean; // the choreographer has answered "Do you want to check the counts?"
+  lyricsChecked?: boolean; // the choreographer skipped (or finished) "Check the lyrics" on the Notes page
   eq: EqSettings;
   masterGainDb: number;
   notes: Note[];
@@ -112,6 +117,7 @@ export interface Project {
   dancers: Dancer[];
   groups?: Group[]; // named groups of dancers, for tagging several at once
   formations: Formation[];
+  stageSize?: { width: number; depth: number }; // Blocking's stage, in grid squares; 16 wide by 10 deep when missing
   takes: Take[];
   comments: Comment[];
   edit: FinalEdit | null;

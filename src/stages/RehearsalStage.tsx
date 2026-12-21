@@ -4,7 +4,7 @@ import { engine } from "../lib/audio/engine";
 import { getAuthor, setAuthor } from "../lib/author";
 import { EVERYONE, isAbout, taggables, taggedIds } from "../lib/comments";
 import { useMyDancer } from "../lib/me";
-import { dancerLabels, phaseAt, shownAt, timeFormations } from "../lib/blocking";
+import { dancerLabels, phaseAt, shownAt, stageSizeOf, timeFormations } from "../lib/blocking";
 import { timelineDuration } from "../lib/counts";
 import { addUploadedVideo, addVideos, hideFromApp, newVideos, saveVideoToDrive } from "../lib/driveSync";
 import type { DriveFile } from "../lib/google/drive";
@@ -24,6 +24,8 @@ import { DrawingLayer, MARK_COLORS, pictureRect, type Rect, type Tool } from "./
 import { StageView } from "./blocking/StageView";
 import { usePlans } from "./blocking/usePlans";
 import { LineUpControls, useLineUp } from "./video/LineUp";
+import { KeysHint } from "./video/KeysHint";
+import { RecordRehearsal } from "./rehearsal/RecordRehearsal";
 
 // Stage 6: rehearsal. Upload rehearsal videos, lined up with the music cut by their sound, and leave comments on exact
 // frames, like frame.io: each one can have a drawing on the frame (arrow, circle, freehand), tag dancers ("@Amy arms
@@ -130,6 +132,16 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
       if (signedIn) void sendToDrive(added, file);
     }
     if (list.length && !signedIn) setNotice(`${list.length > 1 ? "These videos are" : "This video is"} only on this computer for now. Sign in with Google, then use “Save to Drive”.`);
+  }
+
+  // The small Record button: film a rehearsal here with the camera.
+  const [recording, setRecording] = useState(false);
+  function recorded(added: Take, blob: Blob) {
+    setRecording(false);
+    setVideoId(added.id);
+    setSelectedId(null);
+    if (useGoogle.getState().session && !useGoogle.getState().expired) void sendToDrive(added, blob);
+    else setNotice(`${added.name} is only on this computer for now. Sign in with Google, then use “Save to Drive”.`);
   }
 
   function addFromDrive(files: DriveFile[]) {
@@ -317,7 +329,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   const { timed } = useMemo(() => timeFormations(project), [project]);
   const plans = usePlans(project, timed);
   const mapAt = take && take.synced !== "unsynced" ? take.start + time : null;
-  const stageShown = mapAt === null || !timed.length ? null : shownAt(project.dancers, timed, phaseAt(project, timed, mapAt), plans);
+  const stageShown = mapAt === null || !timed.length ? null : shownAt(project.dancers, timed, phaseAt(project, timed, mapAt), plans, stageSizeOf(project.stageSize));
   const openCount = all.filter((c) => !c.fixed).length;
   const onFrame = (c: Comment) => Math.abs(c.time - time) < frame * 0.5;
   const marks = draft ? draft.marks : playing ? [] : shown.filter(onFrame).flatMap((c) => c.marks);
@@ -359,7 +371,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target instanceof Element ? e.target : null;
-      if (el?.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey || !take) return;
+      if (el?.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey || !take || recording) return;
       const key = e.key.toLowerCase();
       if (e.key === " " && !el?.closest("button")) {
         e.preventDefault();
@@ -445,6 +457,7 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
 
   return (
     <main className="stage rehearsal-stage" onDragOver={(e) => editor && e.dataTransfer.types.includes("Files") && e.preventDefault()} onDrop={(e) => { if (!editor || !e.dataTransfer.files.length) return; e.preventDefault(); void uploadVideos(e.dataTransfer.files); }}>
+      {recording && <RecordRehearsal onClose={() => setRecording(false)} onSaved={recorded} />}
       {picking && link && <DrivePicker folderName={link.folderName} files={available} onAdd={addFromDrive} onClose={() => setPicking(false)} />}
       <div className="rehearsal-body">
         <aside className="takes-panel rh-videos" aria-label="Rehearsal videos">
@@ -549,19 +562,28 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
               </div>
 
               <div className="record-controls rh-controls">
-                <button className="play-btn" aria-label={playing ? "Pause" : "Play"} disabled={!!draft} onClick={togglePlay}><Icon name={playing ? "pause" : "play"} /></button>
+                <button className="play-btn" title={playing ? "Pause (Space)" : "Play (Space)"} aria-label={playing ? "Pause (Space)" : "Play (Space)"} aria-keyshortcuts="Space" disabled={!!draft} onClick={togglePlay}><Icon name={playing ? "pause" : "play"} /></button>
                 <div className="seg" role="group" aria-label="Step">
-                  <button onClick={() => step(-1)} title="One frame back (←)">‹ frame</button>
-                  <button onClick={() => step(1)} title="One frame forward (→)">frame ›</button>
+                  <button onClick={() => step(-1)} title="One frame back (←)" aria-keyshortcuts="ArrowLeft">−1 frame</button>
+                  <button onClick={() => step(1)} title="One frame forward (→)" aria-keyshortcuts="ArrowRight">+1 frame</button>
                 </div>
                 <span className="time">{formatPrecise(time)} / {formatTime(length)}</span>
                 <div className="seg" role="group" aria-label="Speed">
                   <span className="seg-label">Speed</span>
                   {SPEEDS.map((s) => <button key={s} aria-pressed={speed === s} onClick={() => setSpeed(s)}>{speedLabel(s)}</button>)}
                 </div>
-                <button className={`toggle${mirror ? " toggle-on" : ""}`} aria-pressed={mirror} onClick={() => setMirror(!mirror)}>Mirror <kbd>M</kbd></button>
+                <button className={`toggle${mirror ? " toggle-on" : ""}`} aria-pressed={mirror} title="Mirror the picture (M)" onClick={() => setMirror(!mirror)}>Mirror <kbd>M</kbd></button>
+                <KeysHint keys={[
+                  { keys: ["Space"], what: "Play or pause" },
+                  { keys: ["←", "→"], what: "One frame back or forward" },
+                  { keys: ["Shift", "←", "→"], what: "One second back or forward" },
+                  { keys: ["C"], what: "Comment on this frame" },
+                  { keys: ["A", "O", "P"], what: "Arrow, circle or pen (while commenting)" },
+                  { keys: ["Esc"], what: "Stop drawing, then cancel the comment" },
+                  { keys: ["M"], what: "Mirror" },
+                ]} />
                 <span className="grow" />
-                <button className="btn btn-primary" onClick={startComment} disabled={!!draft || !url || !commenter} title={commenter ? undefined : "You can view this dance but not comment"}><Icon name="note" size={16} /> Comment on this frame <kbd>C</kbd></button>
+                <button className="btn btn-primary" onClick={startComment} disabled={!!draft || !url || !commenter} title={commenter ? "Pause and comment on this frame (C)" : "You can view this dance but not comment"}><Icon name="note" size={16} /> Comment on this frame <kbd>C</kbd></button>
               </div>
             </>
           ) : (
@@ -682,7 +704,8 @@ export default function RehearsalStage({ onNext }: { onNext: () => void }) {
       </div>
 
       <footer className="cut-footer record-footer">
-        <span className="muted small">{take ? `${take.name}${where ? `: ${where}` : ""}` : ""}</span>
+        {editor && <button className="btn btn-sm btn-ghost rh-record-btn" title="Film a rehearsal video with this computer's camera" onClick={() => { video.current?.pause(); setRecording(true); }}><span className="record-icon small" /> Record</button>}
+        <span className="muted small grow">{take ? `${take.name}${where ? `: ${where}` : ""}` : ""}</span>
         <button className="btn btn-primary" onClick={onNext}>Final edit <Icon name="arrow" /></button>
       </footer>
     </main>

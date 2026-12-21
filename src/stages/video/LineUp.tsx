@@ -54,10 +54,14 @@ export function LineUpControls({ take, blocks, syncing, onLineUp }: { take: Take
       </p>
       <div className="row">
         <span className="muted small grow">Line up</span>
-        <button className="btn btn-sm" onClick={() => nudge(-beat)} title="Move the video one count earlier against the music">−1 count</button>
-        <button className="btn btn-sm" onClick={() => nudge(-0.1)}>−0.1</button>
-        <button className="btn btn-sm" onClick={() => nudge(0.1)}>+0.1</button>
-        <button className="btn btn-sm" onClick={() => nudge(beat)} title="Move the video one count later against the music">+1 count</button>
+        <div className="nudge-pair" role="group" aria-label="Move by a count">
+          <button className="btn btn-sm" onClick={() => nudge(-beat)} title="Move the video one count earlier against the music">−1 count</button>
+          <button className="btn btn-sm" onClick={() => nudge(beat)} title="Move the video one count later against the music">+1 count</button>
+        </div>
+        <div className="nudge-pair" role="group" aria-label="Move by a tenth of a second">
+          <button className="btn btn-sm" onClick={() => nudge(-0.1)} title="Move the video a tenth of a second earlier against the music">−0.1 s</button>
+          <button className="btn btn-sm" onClick={() => nudge(0.1)} title="Move the video a tenth of a second later against the music">+0.1 s</button>
+        </div>
       </div>
       {take.origin === "uploaded" && onLineUp && <button className="btn btn-sm" disabled={syncing} onClick={onLineUp}>Line up by sound again</button>}
     </>

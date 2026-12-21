@@ -3,44 +3,38 @@ import { Icon } from "../components/Icon";
 import { Transport, usePlayhead } from "../components/Transport";
 import { encodeWav, engine } from "../lib/audio/engine";
 import { clipDuration, clipEnd, snapSongTime, toSongTime } from "../lib/counts";
-import { compactTracks, cutLength, insertSilence, removeFromCut, resizeSilence, rowCount, silenceSpots } from "../lib/cut";
-import { makeClip } from "../lib/project";
+import { cutLength, fadeEverySong, lineUp, placeClip, placedStart, removeFromCut, resizeSilence, rowCount } from "../lib/cut";
+import { makeClip, makeSilence } from "../lib/project";
 import { useProject } from "../lib/store";
-import type { Clip, Project } from "../lib/types";
+import type { Clip } from "../lib/types";
 import { clamp, formatTime, uid } from "../lib/util";
-import { ArrangePanel, FadePanel, FinishPanel, type CutDriveSave } from "./cut/Inspector";
+import { ArrangePanel, FinishPanel, type CutDriveSave } from "./cut/Inspector";
 import { CountsPanel, useTapping } from "./cut/Counts";
 import { saveFolderName, saveToDrive } from "../lib/driveSync";
 import { useGoogle } from "../lib/google/auth";
 import { PAD, TRACK_H, Timeline, type Ghost, type HandleKind } from "./cut/Timeline";
 
-// Stage 2: the music cut, in four steps. 1 Arrange: put the songs (trimmed on the Music page) in order, on more than
-// one row when they overlap. 2 Starts and ends: fades, with a length and a shape. 3 Counts: check the counts Groovy
-// found, or tap them in. 4 Silence and finish: silences, the length against the limit, and saving the cut.
+// Stage 2: the music cut, in three steps. 1 Arrange: put the songs (trimmed on the Music page) in order, choose how
+// each starts and ends (fades), and add silences; clips make room for each other, and a clip dragged onto the empty
+// row plays at the same time as another. 2 Counts: check the counts Groovy found, or tap them in. 3 Finish: the length
+// against the limit, and saving the cut. The timeline works the same in every step.
 
-type Step = 1 | 2 | 3 | 4;
+type Step = 1 | 2 | 3;
 const STEPS: { step: Step; label: string }[] = [
   { step: 1, label: "Arrange" },
-  { step: 2, label: "Starts and ends" },
-  { step: 3, label: "Counts" },
-  { step: 4, label: "Silence and finish" },
+  { step: 2, label: "Counts" },
+  { step: 3, label: "Finish" },
 ];
 
 type SnapMode = "off" | "seconds" | "beats" | "phrase";
 
 type Drag =
-  | { kind: "bin"; sourceId: string; x: number; y: number; fromX: number; fromY: number; ghost: Ghost | null }
-  | { kind: "silence"; x: number; y: number; fromX: number; fromY: number; at: number | null }
-  | { kind: "move"; clipId: string; grab: number; x0: number; y0: number; started: boolean; ghost: Ghost | null }
-  | { kind: "trim-in" | "trim-out" | "fade-in" | "fade-out"; clipId: string }
+  | { kind: "bin"; item: Clip; x: number; y: number; fromX: number; fromY: number; ghost: Ghost | null }
+  | { kind: "move"; clipId: string; grab: number; x0: number; y0: number; started: boolean; ghost: Ghost | null; clickTime: number }
+  | { kind: "trim-in" | "trim-out" | "fade-in" | "fade-out" | "level-in" | "level-out"; clipId: string }
   | { kind: "playhead" };
 
 const MAGNET_PX = 10;
-const SILENCE_SNAP_PX = 60;
-
-function overlaps(project: Project, track: number, start: number, end: number, exceptId?: string) {
-  return project.clips.some((c) => c.id !== exceptId && c.track === track && start < clipEnd(c) - 0.001 && end > c.start + 0.001);
-}
 
 export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; onAddMusic: () => void }) {
   const project = useProject((s) => s.project)!;
@@ -56,13 +50,14 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
     dragRef.current = next;
     setDragState(next);
   };
+  const clipboard = useRef<Clip | null>(null);
   const [ready, setReady] = useState(0); // bumps when songs finish decoding, to draw their waveforms
   const [exporting, setExporting] = useState(false);
   const [rate, setRate] = useState(engine.rate);
   const signedIn = useGoogle((s) => Boolean(s.session) && !s.expired);
   const [driveSave, setDriveSave] = useState<CutDriveSave>(null);
   const lanesRef = useRef<HTMLDivElement>(null);
-  const { position } = usePlayhead();
+  const { position, playing } = usePlayhead();
   const tapper = useTapping();
   const duration = cutLength(project);
   const rows = rowCount(project);
@@ -88,27 +83,18 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
   }, []);
   useEffect(() => () => engine.setRate(latest.current, 1), []);
 
-  // Steps 2 and 3 work on one song at a time: start with the first one.
-  useEffect(() => {
-    if (step !== 2 && step !== 3) return;
-    const current = latest.current.clips.find((c) => c.id === selectedId);
-    if (current && !current.silence) return;
-    const first = latest.current.clips.filter((c) => !c.silence).sort((a, b) => a.start - b.start)[0];
-    setSelectedId(first?.id ?? null);
-  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const width = Math.max(duration + 60, 240) * pps;
 
   function goTo(next: Step) {
     if (tapper.tapping) tapper.stop();
-    if (next !== 3 && engine.rate !== 1) engine.setRate(latest.current, 1);
+    if (next !== 2 && engine.rate !== 1) engine.setRate(latest.current, 1);
     setStep(next);
   }
 
-  // From step 2, ask before going past the counts: some choreographers don't need them.
+  // From step 1, ask before going past the counts: some choreographers don't need them.
   function next() {
-    if (step === 2) setAsking(true);
-    else if (step === 4) onNext();
+    if (step === 1) setAsking(true);
+    else if (step === 3) onNext();
     else goTo((step + 1) as Step);
   }
 
@@ -116,10 +102,10 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
 
   const locate = useCallback((clientX: number, clientY: number) => {
     const rect = lanesRef.current!.getBoundingClientRect();
-    return { time: (clientX - rect.left - PAD) / pps, track: Math.floor((clientY - rect.top) / TRACK_H), inside: clientX >= rect.left && clientX <= rect.right && clientY >= rect.top - 8 && clientY <= rect.bottom + TRACK_H };
+    return { time: (clientX - rect.left - PAD) / pps, track: Math.floor((clientY - rect.top) / TRACK_H), inside: clientX >= rect.left && clientX <= rect.right && clientY >= rect.top - 8 && clientY <= rect.bottom + 8, top: rect.top };
   }, [pps]);
 
-  // Edges that blocks stick to: 0, the playhead, and the ends of every other block.
+  // Edges that clips stick to: 0, the playhead, and the ends of every other clip.
   const magnetize = useCallback((value: number, exceptId: string | null, enabled: boolean) => {
     if (!enabled) return { value, hit: false };
     const p = latest.current;
@@ -135,7 +121,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
     return { value: best, hit: best !== value };
   }, [pps]);
 
-  const placeRange = useCallback((start: number, length: number, exceptId: string | null, enabled: boolean) => {
+  const stickRange = useCallback((start: number, length: number, exceptId: string | null, enabled: boolean) => {
     const a = magnetize(start, exceptId, enabled);
     const b = magnetize(start + length, exceptId, enabled);
     if (a.hit && (!b.hit || Math.abs(a.value - start) <= Math.abs(b.value - start - length))) return Math.max(0, a.value);
@@ -150,25 +136,18 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
     e.preventDefault();
     setSelectedId(clip.id);
     if (kind === "move") {
-      if (clip.silence || step !== 1) return; // blocks are moved in step 1; silences stay where they were put
       const { time } = locate(e.clientX, e.clientY);
-      setDrag({ kind: "move", clipId: clip.id, grab: time - clip.start, x0: e.clientX, y0: e.clientY, started: false, ghost: null });
+      setDrag({ kind: "move", clipId: clip.id, grab: time - clip.start, x0: e.clientX, y0: e.clientY, started: false, ghost: null, clickTime: time });
     } else {
       checkpoint();
       setDrag({ kind, clipId: clip.id });
     }
   }
 
-  function onBinDown(e: React.PointerEvent, sourceId: string) {
+  function onBinDown(e: React.PointerEvent, item: Clip) {
     if (e.button !== 0) return;
     e.preventDefault();
-    setDrag({ kind: "bin", sourceId, x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, ghost: null });
-  }
-
-  function onSilenceDown(e: React.PointerEvent) {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    setDrag({ kind: "silence", x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, at: null });
+    setDrag({ kind: "bin", item, x: e.clientX, y: e.clientY, fromX: e.clientX, fromY: e.clientY, ghost: null });
   }
 
   function onRulerDown(e: React.PointerEvent) {
@@ -180,11 +159,21 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
 
   useEffect(() => {
     if (!drag) return;
-    const free = (e: PointerEvent) => !e.shiftKey; // hold Shift to place freely
+    const free = (e: PointerEvent) => !e.shiftKey; // hold Shift to turn off sticking
+
+    // Where a clip being dragged would land: sticking to nearby edges, then making room (see placeClip).
+    function ghostFor(item: Clip, time: number, track: number, grab: number, e: PointerEvent): Ghost {
+      const p = latest.current;
+      const length = clipDuration(item);
+      const t = item.silence ? 0 : clamp(track, 0, rowCount(p));
+      const start = placedStart(p.clips, item, t, stickRange(time - grab, length, item.id, free(e)));
+      const name = item.silence ? "Silence" : p.sources.find((s) => s.id === item.sourceId)?.name ?? "";
+      return { track: t, start, duration: length, valid: true, name };
+    }
 
     function onMove(e: PointerEvent) {
       const p = latest.current;
-      const { time, track, inside } = locate(e.clientX, e.clientY);
+      const { time, track, inside, top } = locate(e.clientX, e.clientY);
       const next = ((): Drag | null => {
         const d = dragRef.current;
         if (!d) return d;
@@ -192,31 +181,15 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
           engine.seek(p, time);
           return d;
         }
-        if (d.kind === "silence") {
-          if (!inside) return { ...d, x: e.clientX, y: e.clientY, at: null };
-          const spots = silenceSpots(p);
-          const nearest = spots.reduce((best, t) => (Math.abs(t - time) < Math.abs(best - time) ? t : best), spots[0]);
-          return { ...d, x: e.clientX, y: e.clientY, at: Math.abs(nearest - time) * pps < SILENCE_SNAP_PX ? nearest : null };
-        }
         if (d.kind === "bin") {
-          const source = p.sources.find((s) => s.id === d.sourceId);
-          if (!source || !inside || track < 0) return { ...d, x: e.clientX, y: e.clientY, ghost: null };
-          const length = clipDuration(makeClip(source, 0, 0));
-          const t = Math.min(track, rowCount(p));
-          const start = placeRange(time, length, null, free(e));
-          const valid = !overlaps(p, t, start, start + length);
-          return { ...d, x: e.clientX, y: e.clientY, ghost: { track: t, start, duration: length, valid, name: source.name } };
+          if (!inside || track < 0) return { ...d, x: e.clientX, y: e.clientY, ghost: null };
+          return { ...d, x: e.clientX, y: e.clientY, ghost: ghostFor(d.item, time, track, 0, e) };
         }
         if (d.kind === "move") {
           const clip = p.clips.find((c) => c.id === d.clipId);
           if (!clip) return null;
           if (!d.started && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 4) return d;
-          const length = clipDuration(clip);
-          const t = clamp(track, 0, rowCount(p));
-          const start = placeRange(time - d.grab, length, clip.id, free(e));
-          const source = p.sources.find((s) => s.id === clip.sourceId);
-          const valid = !overlaps(p, t, start, start + length, clip.id);
-          return { ...d, started: true, ghost: { track: t, start, duration: length, valid, name: source?.name ?? "" } };
+          return { ...d, started: true, ghost: ghostFor(clip, time, track, d.grab, e) };
         }
         const clip = p.clips.find((c) => c.id === d.clipId);
         if (!clip) return null;
@@ -225,7 +198,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
           if (d.kind === "trim-out") update((proj) => resizeSilence(proj, clip.id, Math.round((time - clip.start) * 10) / 10));
           return d;
         }
-        // Trims and fades change the block as you drag.
+        // Trims, fades and fade volumes change the clip as you drag.
         const source = p.sources.find((s) => s.id === clip.sourceId);
         if (!source) return null;
         const n = p.countsPerPhrase;
@@ -233,6 +206,10 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
           if (snap === "off" || !free(e)) return songTime;
           if (snap === "seconds") return Math.round(songTime);
           return snapSongTime(source, songTime, n, snap === "phrase");
+        };
+        const level = () => {
+          const clipTop = top + clip.track * TRACK_H + 4;
+          return Math.round(clamp(1 - (e.clientY - clipTop) / (TRACK_H - 8), 0, 0.95) * 20) / 20;
         };
         let patch: Partial<Clip> = {};
         if (d.kind === "trim-in") {
@@ -247,11 +224,13 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
           songOut = clamp(songOut, clip.in + 0.1, Math.min(source.duration, clip.in + (nextStart - clip.start)));
           patch = { out: songOut };
         } else if (d.kind === "fade-in") {
-          const fade = clamp(time - clip.start, 0, clipDuration(clip) - clip.fadeOut);
-          patch = { fadeIn: Math.round(fade * 10) / 10 };
+          patch = { fadeIn: Math.round(clamp(time - clip.start, 0, clipDuration(clip) - clip.fadeOut) * 10) / 10 };
         } else if (d.kind === "fade-out") {
-          const fade = clamp(clipEnd(clip) - time, 0, clipDuration(clip) - clip.fadeIn);
-          patch = { fadeOut: Math.round(fade * 10) / 10 };
+          patch = { fadeOut: Math.round(clamp(clipEnd(clip) - time, 0, clipDuration(clip) - clip.fadeIn) * 10) / 10 };
+        } else if (d.kind === "level-in") {
+          patch = { fadeInFrom: level() };
+        } else if (d.kind === "level-out") {
+          patch = { fadeOutTo: level() };
         }
         update((proj) => ({ ...proj, clips: proj.clips.map((c) => (c.id === clip.id ? { ...c, ...patch } : c)) }));
         return d;
@@ -264,31 +243,24 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
       setDrag(null);
       if (!d) return;
       const p = latest.current;
-      const clicked = (d.kind === "bin" || d.kind === "silence") && Math.hypot(d.x - d.fromX, d.y - d.fromY) < 5;
-      if (d.kind === "bin" && !clicked && d.ghost?.valid) {
-        const source = p.sources.find((s) => s.id === d.sourceId)!;
-        const clip = makeClip(source, d.ghost.track, d.ghost.start);
-        commit((proj) => ({ ...proj, clips: compactTracks([...proj.clips, clip]) }));
-        setSelectedId(clip.id);
+      if (d.kind === "bin") {
+        const clicked = Math.hypot(d.x - d.fromX, d.y - d.fromY) < 5;
+        const item = { ...d.item, id: uid("c_") };
+        // A click (not a drag) adds it to the end of the first row, right where the music so far ends.
+        if (clicked) commit((proj) => ({ ...proj, clips: placeClip(proj.clips, item, 0, cutLength(proj)) }));
+        else if (d.ghost) commit((proj) => ({ ...proj, clips: placeClip(proj.clips, item, d.ghost!.track, d.ghost!.start) }));
+        else return;
+        setSelectedId(item.id);
       }
-      // A click (not a drag) on a song adds it to the end of the first row, right where the music so far ends.
-      if (d.kind === "bin" && clicked) {
-        const source = p.sources.find((s) => s.id === d.sourceId)!;
-        const clip = makeClip(source, 0, cutLength(p));
-        commit((proj) => ({ ...proj, clips: [...proj.clips, clip] }));
-        setSelectedId(clip.id);
-      }
-      if (d.kind === "silence") {
-        const at = clicked ? cutLength(p) : d.at;
-        if (at !== null) {
-          const result = insertSilence(p, at, 1);
-          commit(() => result.project);
-          setSelectedId(result.id);
+      if (d.kind === "move") {
+        const clip = p.clips.find((c) => c.id === d.clipId);
+        if (!clip) return;
+        // A click on a clip moves the playhead there.
+        if (!d.started) engine.seek(p, d.clickTime);
+        else if (d.ghost) {
+          const g = d.ghost;
+          commit((proj) => ({ ...proj, clips: placeClip(proj.clips, clip, g.track, g.start) }));
         }
-      }
-      if (d.kind === "move" && d.started && d.ghost?.valid) {
-        const g = d.ghost;
-        commit((proj) => ({ ...proj, clips: compactTracks(proj.clips.map((c) => (c.id === d.clipId ? { ...c, start: g.start, track: g.track } : c))) }));
       }
     }
 
@@ -298,7 +270,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
-  }, [drag?.kind, locate, magnetize, placeRange, snap, update, commit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [drag?.kind, locate, stickRange, snap, update, commit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- editing ----------
 
@@ -320,6 +292,29 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
     setSelectedId(null);
   }, [commit, selectedId]);
 
+  // A copy right after the clip (the clips after it make room).
+  const duplicate = useCallback(() => {
+    const clip = latest.current.clips.find((c) => c.id === selectedId);
+    if (!clip) return;
+    const copy = { ...clip, id: uid("c_") };
+    commit((proj) => ({ ...proj, clips: placeClip(proj.clips, copy, clip.track, clipEnd(clip)) }));
+    setSelectedId(copy.id);
+  }, [commit, selectedId]);
+
+  const copy = useCallback(() => {
+    const clip = latest.current.clips.find((c) => c.id === selectedId);
+    if (clip) clipboard.current = clip;
+  }, [selectedId]);
+
+  // Paste the copied clip at the playhead, on its row.
+  const paste = useCallback(() => {
+    const clip = clipboard.current;
+    if (!clip) return;
+    const pasted = { ...clip, id: uid("c_") };
+    commit((proj) => ({ ...proj, clips: placeClip(proj.clips, pasted, clip.silence ? 0 : Math.min(clip.track, rowCount(proj)), engine.position()) }));
+    setSelectedId(pasted.id);
+  }, [commit]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
@@ -329,12 +324,17 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
         if (!e.repeat) tapper.tap();
         return;
       }
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key === "c" && selectedId && !window.getSelection()?.toString()) copy();
+      else if (mod && e.key === "v" && clipboard.current) { e.preventDefault(); paste(); }
+      else if (mod && e.key === "d" && selectedId) { e.preventDefault(); duplicate(); }
+      if (mod) return;
       if (target?.closest("button, summary") && e.key !== " ") return;
       if (e.key === " ") {
         e.preventDefault();
         engine.toggle(latest.current);
-      } else if (e.key === "s" && !e.metaKey && !e.ctrlKey && step === 1) split();
-      else if ((e.key === "Backspace" || e.key === "Delete") && (step === 1 || step === 4)) remove();
+      } else if (e.key === "s") split();
+      else if (e.key === "Backspace" || e.key === "Delete") remove();
       else if (e.key === "Escape") {
         if (tapper.tapping) tapper.stop();
         else setSelectedId(null);
@@ -342,7 +342,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [split, remove, step, tapper]);
+  }, [split, remove, duplicate, copy, paste, selectedId, tapper]);
 
   async function exportCut() {
     setExporting(true);
@@ -375,7 +375,6 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
     }
   }
 
-  const binGhostSource = drag?.kind === "bin" ? project.sources.find((s) => s.id === drag.sourceId) : null;
   const timelineGhost = drag && (drag.kind === "bin" || drag.kind === "move") ? drag.ghost : null;
   const usedCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -392,6 +391,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
   }, [project.clips, project.sources]);
 
   const hasSongs = project.clips.some((c) => !c.silence);
+  const dragName = drag?.kind === "bin" && Math.hypot(drag.x - drag.fromX, drag.y - drag.fromY) >= 5 ? (drag.item.silence ? "Silence" : project.sources.find((s) => s.id === drag.item.sourceId)?.name) : null;
   return (
     <main className={`stage cut-stage cut-step-${step}${drag ? " is-dragging" : ""}`}>
       <nav className="cut-steps" aria-label="Steps of the music cut">
@@ -402,27 +402,21 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
         ))}
       </nav>
 
-      {step === 1 && (
-        <section className="bin" aria-label="Songs">
-          {project.sources.map((source) => (
-            <div key={source.id} className="bin-card" onPointerDown={(e) => onBinDown(e, source.id)} title="Click to add it to the end of the cut, or drag it onto the timeline">
-              <span className="bin-grip" aria-hidden="true">⋮⋮</span>
-              <span className="bin-name">{source.name}</span>
-              <span className="muted small">{formatTime(clipDuration(makeClip(source, 0, 0)))}{usedCounts.get(source.id) ? ` · in the cut${usedCounts.get(source.id)! > 1 ? ` ${usedCounts.get(source.id)}×` : ""}` : ""}</span>
-            </div>
-          ))}
-          <button className="bin-add" onClick={onAddMusic}><Icon name="plus" size={16} /> Add or trim music</button>
-        </section>
-      )}
-      {step === 4 && (
-        <section className="bin" aria-label="Silence">
-          <div className="bin-card bin-silence" onPointerDown={onSilenceDown} title="Drag to the start, between songs, or to the end. Click to put it at the end.">
+      <section className="bin" aria-label="Songs and silence">
+        {project.sources.map((source) => (
+          <div key={source.id} className="bin-card" onPointerDown={(e) => onBinDown(e, makeClip(source, 0, 0))} title="Click to add it to the end of the cut, or drag it onto the timeline">
             <span className="bin-grip" aria-hidden="true">⋮⋮</span>
-            <span className="bin-name">Silence</span>
-            <span className="muted small">1 s · drag it into the cut</span>
+            <span className="bin-name">{source.name}</span>
+            <span className="muted small">{formatTime(clipDuration(makeClip(source, 0, 0)))}{usedCounts.get(source.id) ? ` · in the cut${usedCounts.get(source.id)! > 1 ? ` ${usedCounts.get(source.id)}×` : ""}` : ""}</span>
           </div>
-        </section>
-      )}
+        ))}
+        <div className="bin-card bin-silence" onPointerDown={(e) => onBinDown(e, makeSilence(0, 1))} title="Drag to the start, between songs, or to the end. Click to put it at the end.">
+          <span className="bin-grip" aria-hidden="true">⋮⋮</span>
+          <span className="bin-name">Silence</span>
+          <span className="muted small">1 s · drag it into the cut</span>
+        </div>
+        <button className="bin-add" onClick={onAddMusic}><Icon name="plus" size={16} /> Add or trim music</button>
+      </section>
 
       <div className="toolbar">
         {step === 1 && (
@@ -433,12 +427,16 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
                 <button key={m} aria-pressed={snap === m} onClick={() => setSnap(m)}>{m === "off" ? "Off" : m === "seconds" ? "Seconds" : m === "beats" ? "Beats" : "Count 1"}</button>
               ))}
             </div>
-            <button className="btn btn-sm" onClick={split} title="Split at the playhead (S)"><Icon name="scissors" size={15} /> Split</button>
+            <span className="cut-quick">
+              <button className="btn btn-sm" disabled={!hasSongs} onClick={() => commit((p) => lineUp(p, 0))} title="Put the clips on the first row back to back, in order">Line up end to end</button>
+              <button className="btn btn-sm" disabled={!hasSongs} onClick={() => commit((p) => lineUp(p, 1))} title="Line them up with 1 second between each">1 s gaps</button>
+              <button className="btn btn-sm" disabled={!hasSongs} onClick={() => commit((p) => lineUp(p, 3))} title="Line them up with 3 seconds between each">3 s gaps</button>
+              <button className="btn btn-sm btn-accent" disabled={!hasSongs} onClick={() => commit((p) => fadeEverySong(p, 3, "smooth"))} title="Every song fades in and out over 3 seconds, Smooth. Change any of them after.">Fade every song (3 s, smooth)</button>
+            </span>
           </>
         )}
-        {step === 2 && <span className="muted small">Click a song, then choose how it starts and ends. You can also drag the small dots at the top corners of a block.</span>}
-        {step === 3 && <span className="muted small">Long lines are count 1s. Before a song's first 1 is its intro, which isn't counted.</span>}
-        {step === 4 && <span className="muted small">Drag “Silence” into the cut. Drag a silence's right edge to change how long it is.</span>}
+        {step === 2 && <span className="muted small">Long lines are count 1s. Before a song's first 1 is its intro, which isn't counted.</span>}
+        {step === 3 && <span className="muted small">You can still move, trim and fade clips here.</span>}
         <span className="grow" />
         <label className="zoom">
           <span className="seg-label">Zoom</span>
@@ -458,8 +456,7 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
             position={position}
             ready={ready}
             rows={rows}
-            fades={step === 2}
-            insertAt={drag?.kind === "silence" ? drag.at : null}
+            fades
             lanesRef={lanesRef}
             onHandle={onHandle}
             onRulerDown={onRulerDown}
@@ -468,17 +465,16 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
           {project.clips.length === 0 && <p className="timeline-empty">Click a song above to add it</p>}
         </div>
         <aside className="inspector">
-          {step === 1 && <ArrangePanel project={project} clip={selected} source={selectedSource} position={position} onSplit={split} onDelete={remove} />}
-          {step === 2 && <FadePanel clip={selected} source={selectedSource} />}
-          {step === 3 && <CountsPanel project={project} clip={selected} position={position} rate={rate} tapper={tapper} />}
-          {step === 4 && <FinishPanel project={project} selected={selected} onDelete={remove} onExport={() => void exportCut()} exporting={exporting} onSaveToDrive={signedIn ? () => void saveCutToDrive() : undefined} driveSave={driveSave} />}
+          {step === 1 && <ArrangePanel project={project} clip={selected} source={selectedSource} position={position} onSplit={split} onDelete={remove} onDuplicate={duplicate} onCopy={copy} />}
+          {step === 2 && <CountsPanel project={project} clip={selected} position={position} playing={playing} rate={rate} tapper={tapper} />}
+          {step === 3 && <FinishPanel project={project} selected={selected} onDelete={remove} onExport={() => void exportCut()} exporting={exporting} onSaveToDrive={signedIn ? () => void saveCutToDrive() : undefined} driveSave={driveSave} />}
         </aside>
       </div>
 
       <footer className="cut-footer">
         <Transport duration={duration} onToggle={() => engine.toggle(project)} onSeek={(t) => engine.seek(project, t)} />
         {step > 1 && <button className="btn" onClick={() => goTo((step - 1) as Step)}>Back</button>}
-        <button className="btn btn-primary" disabled={!hasSongs} onClick={next}>{step === 4 ? "Save & add notes" : `Next: ${STEPS[step].label.toLowerCase()}`} <Icon name="arrow" /></button>
+        <button className="btn btn-primary" disabled={!hasSongs} onClick={next}>{step === 3 ? "Save & add notes" : `Next: ${STEPS[step].label.toLowerCase()}`} <Icon name="arrow" /></button>
       </footer>
 
       {asking && (
@@ -491,28 +487,25 @@ export default function CutStage({ onNext, onAddMusic }: { onNext: () => void; o
             <p className="muted">Groovy found the beat of each song and numbered the {project.countsPerPhrase}-counts. They're usually right, but not always.</p>
             <ul className="hint">{songsInCut.map((s) => <li key={s}>{s}</li>)}</ul>
             <div className="counts-ask-choices">
-              <button className="btn btn-primary" onClick={() => { setAsking(false); commit((p) => ({ ...p, countsChecked: true })); goTo(3); engine.play(latest.current, 0); }}><Icon name="play" size={15} /> Play it with the counts</button>
+              <button className="btn btn-primary" onClick={() => { setAsking(false); commit((p) => ({ ...p, countsChecked: true })); goTo(2); engine.play(latest.current, 0); }}><Icon name="play" size={15} /> Play it with the counts</button>
               <button className="btn" onClick={() => {
                 setAsking(false);
                 commit((p) => ({ ...p, countsChecked: true }));
-                goTo(3);
+                goTo(2);
                 const first = latest.current.clips.filter((c) => !c.silence).sort((a, b) => a.start - b.start)[0];
                 if (first) {
                   setSelectedId(first.id);
                   tapper.start(latest.current, first);
                 }
               }}>Tap them myself</button>
-              <button className="btn" onClick={() => { setAsking(false); commit((p) => ({ ...p, countsChecked: true })); goTo(4); }}>Looks fine, skip</button>
+              <button className="btn" onClick={() => { setAsking(false); commit((p) => ({ ...p, countsChecked: true })); goTo(3); }}>Looks fine, skip</button>
             </div>
           </div>
         </div>
       )}
 
-      {binGhostSource && drag?.kind === "bin" && (
-        <div className="drag-card" style={{ left: drag.x + 12, top: drag.y + 12 }}>{binGhostSource.name}</div>
-      )}
-      {drag?.kind === "silence" && Math.hypot(drag.x - drag.fromX, drag.y - drag.fromY) >= 5 && (
-        <div className="drag-card" style={{ left: drag.x + 12, top: drag.y + 12 }}>Silence</div>
+      {dragName && drag?.kind === "bin" && (
+        <div className="drag-card" style={{ left: drag.x + 12, top: drag.y + 12 }}>{dragName}</div>
       )}
     </main>
   );

@@ -51,7 +51,7 @@ export function Transport({ duration, onToggle, onSeek, children }: { duration: 
     <div className="transport">
       <div className="transport-buttons">
         <button className="icon-btn" title="Back 5 seconds" aria-label="Back 5 seconds" onClick={() => onSeek(position - 5)}><Icon name="back5" /><span className="skip-label">5</span></button>
-        <button className="play-btn" title="Play/Pause (space)" aria-label={playing ? "Pause" : "Play"} onClick={onToggle} disabled={!duration}>
+        <button className="play-btn" title={playing ? "Pause (Space)" : "Play (Space)"} aria-label={playing ? "Pause (Space)" : "Play (Space)"} aria-keyshortcuts="Space" onClick={onToggle} disabled={!duration}>
           <Icon name={playing ? "pause" : "play"} size={20} />
         </button>
         <button className="icon-btn" title="Forward 5 seconds" aria-label="Forward 5 seconds" onClick={() => onSeek(position + 5)}><Icon name="fwd5" /><span className="skip-label">5</span></button>

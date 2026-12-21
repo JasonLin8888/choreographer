@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
+import { NumberField } from "../../components/NumberField";
 import { engine } from "../../lib/audio/engine";
 import { activeClipAt, clipEnd, numberTicks, timelineTicks, toSongTime, type Tick } from "../../lib/counts";
 import { useProject } from "../../lib/store";
@@ -128,10 +129,13 @@ export function useTapping() {
   return { tapping, start, tap, startOver, stop };
 }
 
-export function CountsPanel({ project, clip, position, rate, tapper }: { project: Project; clip: Clip | null; position: number; rate: number; tapper: ReturnType<typeof useTapping> }) {
+// The song whose counts the panel shows: while the cut plays, the clip that started most recently (a new clip coming in
+// takes over, even over one still playing); when stopped, the clicked one, else the one at the playhead.
+export function CountsPanel({ project, clip, position, playing, rate, tapper }: { project: Project; clip: Clip | null; position: number; playing: boolean; rate: number; tapper: ReturnType<typeof useTapping> }) {
   const { tapping } = tapper;
   const songClips = project.clips.filter((c) => !c.silence).sort((a, b) => a.start - b.start);
-  const chosen = clip && !clip.silence ? clip : songClips[0] ?? null;
+  const atPlayhead = activeClipAt(project, position);
+  const chosen = (playing ? atPlayhead : null) ?? (clip && !clip.silence ? clip : null) ?? atPlayhead ?? songClips[0] ?? null;
   const source = chosen ? project.sources.find((s) => s.id === chosen.sourceId) ?? null : null;
   const { commit } = useProject.getState();
 
@@ -177,17 +181,24 @@ export function CountsPanel({ project, clip, position, rate, tapper }: { project
       {chosen && source && (
         <section className="panel">
           <h3>{source.name} <span className="muted">· {source.bpm} BPM{source.bpmSource === "tapped" ? ", tapped" : source.bpmSource === "detected" ? ", found by Groovy" : ""}</span></h3>
-          {songClips.length > 1 && <p className="hint muted">Each song has its own counts. Click a song on the timeline to fix that one.</p>}
+          {songClips.length > 1 && <p className="hint muted">Each song has its own counts. While the cut plays, this follows the song that came in last; when it’s stopped, click a song to fix that one.</p>}
           <button className="btn btn-accent" onClick={() => tapper.start(project, chosen)}>Tap them myself</button>
           <p className="hint muted">Or fix them while it plays:</p>
           <div className="row">
             <button className="btn btn-sm" disabled={!inClip} title={inClip ? "Makes the moment playing now a count 1" : "Play this song first"} onClick={() => updateSource(source.id, { count1: toSongTime(chosen, engine.position() - engine.latency()) })}>Tap 1 here</button>
-            <button className="btn btn-sm" title="The counts go by twice as fast as the music" onClick={() => updateSource(source.id, { bpm: Math.round(source.bpm * 5) / 10, bpmSource: "manual" })}>Counts too fast</button>
-            <button className="btn btn-sm" title="The counts go by half as fast as the music" onClick={() => updateSource(source.id, { bpm: Math.round(source.bpm * 20) / 10, bpmSource: "manual" })}>Counts too slow</button>
           </div>
+          <h4 className="panel-sub">Tempo</h4>
+          <div className="row wrap">
+            <NumberField value={source.bpm} min={40} max={240} step={0.1} unit="BPM" label="Tempo in beats per minute" onChange={(bpm) => updateSource(source.id, { bpm: Math.round(bpm * 10) / 10, bpmSource: "manual" })} />
+            <button className="btn btn-sm" title="The counts go by twice as fast as the music: halve the tempo" onClick={() => updateSource(source.id, { bpm: Math.round(source.bpm * 5) / 10, bpmSource: "manual" })}>Counts too fast</button>
+            <button className="btn btn-sm" title="The counts go by half as fast as the music: double the tempo" onClick={() => updateSource(source.id, { bpm: Math.round(source.bpm * 20) / 10, bpmSource: "manual" })}>Counts too slow</button>
+          </div>
+          <h4 className="panel-sub">Timing</h4>
           <div className="row">
-            <button className="btn btn-sm" title="Move every count a little earlier" onClick={() => updateSource(source.id, { count1: source.count1 - 0.02 })}>Counts earlier</button>
-            <button className="btn btn-sm" title="Move every count a little later" onClick={() => updateSource(source.id, { count1: source.count1 + 0.02 })}>Counts later</button>
+            <span className="nudge-pair">
+              <button className="btn btn-sm" title="Move every count 0.02 seconds earlier" onClick={() => updateSource(source.id, { count1: source.count1 - 0.02 })}>Counts earlier (−0.02 s)</button>
+              <button className="btn btn-sm" title="Move every count 0.02 seconds later" onClick={() => updateSource(source.id, { count1: source.count1 + 0.02 })}>Counts later (+0.02 s)</button>
+            </span>
           </div>
         </section>
       )}

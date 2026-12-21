@@ -104,7 +104,7 @@ function DrivePanel() {
                 <span className="small grow">{project.sources.length ? (unsaved.length ? `${unsaved.length} of ${project.sources.length} song${project.sources.length > 1 ? "s" : ""} only on this computer` : project.sources.length === 1 ? "The song is in Drive" : `All ${project.sources.length} songs are in Drive`) : "No songs yet"}</span>
                 {unsaved.length > 0 && <button className="btn btn-sm" disabled={!!working} onClick={() => void run("Saving…", async () => { const n = await saveSongs((name) => setWorking(`Saving ${name} to Drive…`)); return `Saved ${n} song${n === 1 ? "" : "s"} to Drive.`; })}>Save to Drive</button>}
               </div>
-              <button className="btn btn-sm btn-ghost" onClick={() => { if (window.confirm(`Unlink ${link.folderName}? Videos already added stay in Rehearsal.`)) unlinkFolder(); }}>Unlink folder</button>
+              <button className="btn btn-sm btn-ghost" onClick={() => { if (window.confirm(`Unlink ${link.folderName}? Videos already added stay in Rehearsal.`)) { unlinkFolder(); setMessage(`Unlinked ${link.folderName}. Videos already added stay in Rehearsal.`); } }}>Unlink folder</button>
             </div>
           ) : (
             <div className="drive-section">

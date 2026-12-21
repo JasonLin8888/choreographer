@@ -3,8 +3,9 @@ import { Icon } from "../components/Icon";
 import { Transport, usePlayhead } from "../components/Transport";
 import { engine } from "../lib/audio/engine";
 import { authorFor, getAuthor, setAuthor } from "../lib/author";
-import { countAt, timelineDuration } from "../lib/counts";
-import { bestMatch, lyricsFromResult, searchLrclib, searchPhrase } from "../lib/lyrics";
+import { activeClipAt, countAt, timelineDuration } from "../lib/counts";
+import { bestMatch, karaokeParts, lyricsFromResult, searchLrclib, searchPhrase, singingTime } from "../lib/lyrics";
+import { needsDictionary, romanizeLines } from "../lib/romanize";
 import { blockAt, blockLabel, buildScript, lineAt, placeNotes, songMomentAt, type Block, type PlacedNote, type ScriptLine } from "../lib/script";
 import { useProject } from "../lib/store";
 import { canEdit } from "../lib/cloud";
@@ -14,14 +15,105 @@ import { isAbout, taggables, taggedIds } from "../lib/comments";
 import { useMyDancer } from "../lib/me";
 import { formatTime, uid, SPEEDS, speedLabel } from "../lib/util";
 import { CountStrip } from "./notes/CountStrip";
-import { LyricsPanel } from "./notes/LyricsPanel";
+import { LyricsPanel, type LyricsFocus } from "./notes/LyricsPanel";
+import { LyricsCheck, needsCheck, songsToCheck } from "./notes/LyricsCheck";
+import { LyricEditor } from "./notes/LyricEditor";
+import "./notes/notes.css";
 import { DraftCard, NoteCard } from "./notes/NoteCard";
 
 // Stage 3: notes for building the choreography. The music cut is laid out as a column of 8-counts with the lyrics sung
 // in each, scrolling along with the music like Spotify's lyrics. Notes pinned to a count go in the left margin, notes
-// pinned to a lyric in the right margin, like comments in Google Docs.
+// pinned to a lyric in the right margin, like comments in Google Docs. The line being sung lights up word by word,
+// like karaoke, and songs in Korean, Japanese or Chinese can show a romanized line and a pasted translation under each.
 
 const NO_NOTES: PlacedNote[] = [];
+
+// What each lyric line shows: the words as sung, a romanized line, a translation (any of them).
+interface LyricView {
+  original: boolean;
+  romanized: boolean;
+  translation: boolean;
+}
+const VIEW_KEY = "groovy.lyricView";
+function savedView(): LyricView {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null") as LyricView | null;
+    if (v && (v.original || v.romanized || v.translation)) return v;
+  } catch { /* use the default */ }
+  return { original: true, romanized: true, translation: true };
+}
+
+// A song's extra lines, by line (its place in lyrics.lines).
+interface LineExtras {
+  roman?: (string | null)[];
+  trans?: string[];
+}
+const NO_EXTRAS = new Map<string, LineExtras>();
+
+// The line being sung, and how far through it the singing is (0 to 1).
+interface Karaoke {
+  key: string;
+  progress: number;
+}
+
+// Which line is being edited: the clip it's heard in, and its place in the song's lyrics.
+interface EditingLine {
+  clipId: string;
+  index: number;
+}
+
+// Romanized lines for the songs in the cut, worked out when asked for (the libraries load only then). Kana are
+// romanized at once; kanji wait for the Japanese dictionary.
+function useRomanized(project: Project, on: boolean) {
+  const [map, setMap] = useState(new Map<string, (string | null)[]>());
+  const [dictionary, setDictionary] = useState(false);
+  const songs = useMemo(() => {
+    const used = new Set(project.clips.map((c) => c.sourceId));
+    return project.sources.filter((s) => used.has(s.id) && s.lyrics?.lines.length).map((s) => ({ id: s.id, texts: s.lyrics!.lines.map((l) => l.text) }));
+  }, [project.sources, project.clips]);
+  const key = JSON.stringify(songs);
+  useEffect(() => {
+    if (!on || !songs.length) return;
+    let live = true;
+    void (async () => {
+      const next = new Map<string, (string | null)[]>();
+      for (const song of songs) next.set(song.id, await romanizeLines(song.texts, false));
+      if (!live) return;
+      setMap(new Map(next));
+      const kanji = songs.filter((s) => needsDictionary(s.texts));
+      if (!kanji.length) return;
+      setDictionary(true);
+      for (const song of kanji) next.set(song.id, await romanizeLines(song.texts, true));
+      if (!live) return;
+      setDictionary(false);
+      setMap(new Map(next));
+    })();
+    return () => { live = false; };
+  }, [on, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { roman: map, loadingDictionary: dictionary };
+}
+
+// The words of the line being sung, lit up as far as the singing has got.
+function KaraokeText({ text, progress }: { text: string; progress: number }) {
+  const parts = useMemo(() => karaokeParts(text), [text]);
+  return (
+    <span className="karaoke" style={{ "--p": progress } as React.CSSProperties}>
+      {parts.map((part, i) => (
+        <span key={i} style={{ "--a": part.from, "--d": Math.max(0.001, part.to - part.from) } as React.CSSProperties}>{part.text}</span>
+      ))}
+    </span>
+  );
+}
+
+const KEYS: [string, string][] = [
+  ["Space", "Play / pause"],
+  ["← →", "Back / forward 5 seconds"],
+  ["N", "Note on the count at the playhead"],
+  ["L", "Note on the lyric being sung"],
+  ["E", "Edit the lyric being sung"],
+  ["T", "Tap, while timing or lining up lyrics"],
+  ["Esc", "Cancel a note or an edit"],
+];
 
 interface Draft {
   on: Note["on"];
@@ -78,9 +170,14 @@ interface RowProps {
   author: string;
   showSong: boolean;
   actions: RowActions;
+  karaoke: Karaoke | null; // only for the row with the line being sung
+  editingLine: EditingLine | null;
+  view: LyricView;
+  extras: Map<string, LineExtras>;
 }
 
 interface RowActions {
+  editLine: (line: EditingLine | null) => void;
   seek: (time: number) => void;
   addNote: (on: Note["on"], time: number) => void;
   saveDraft: (text: string) => void;
@@ -91,10 +188,9 @@ interface RowActions {
   approve: (id: string) => void;
 }
 
-const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow, nowTime, notes, draft, editingId, author, showSong, actions }: RowProps) {
+const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow, nowTime, notes, draft, editingId, author, showSong, actions, karaoke, editingLine, view, extras }: RowProps) {
   const n = project.countsPerPhrase;
   const nowBeat = nowTime === null ? -1 : block.beats.reduce((found, beat, i) => (beat.time <= nowTime + 0.03 ? i : found), -1);
-  const lineNow = nowTime === null ? undefined : lineAt(block.lines, nowTime);
   const source = project.sources.find((s) => s.id === block.clip.sourceId);
   const noteBeats = new Set(notes.filter((p) => p.note.on === "count").map((p) => block.beats.reduce((best, beat, i) => (Math.abs(beat.time - p.time) < Math.abs(block.beats[best].time - p.time) ? i : best), 0)));
   const noteLines = new Set(notes.filter((p) => p.note.on === "lyric").map((p) => p.lineKey));
@@ -154,18 +250,46 @@ const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow,
         </div>
         {block.lines.length > 0 && (
           <ol className="lyric-lines">
-            {block.lines.map((line) => (
-              <li key={line.key} className={`lyric-line${line === lineNow ? " is-now" : ""}${noteLines.has(line.key) ? " has-note" : ""}${line.carried ? " carried" : ""}${!line.text ? " gap" : ""}`}>
-                <button className="lyric-text" onClick={() => actions.seek(line.time)} onDoubleClick={() => (powers.edit || powers.suggest) && actions.addNote("lyric", line.time)}>
-                  {line.text || "♪"}
-                </button>
-                {(powers.edit || powers.suggest) && (
-                  <button className="lyric-add" title={powers.suggest ? "Suggest a note on this lyric" : "Add a note on this lyric"} aria-label="Add a note on this lyric" onClick={() => actions.addNote("lyric", line.time)}>
-                    <Icon name="plus" size={14} />
+            {block.lines.map((line) => {
+              if (editingLine && editingLine.clipId === block.clip.id && editingLine.index === line.index) {
+                return (
+                  <li key={line.key} className="lyric-line is-editing">
+                    <LyricEditor line={line} onMoved={(index) => actions.editLine({ clipId: block.clip.id, index })} onClose={() => actions.editLine(null)} />
+                  </li>
+                );
+              }
+              const now = karaoke?.key === line.key;
+              const more = extras.get(line.sourceId);
+              const roman = view.romanized ? more?.roman?.[line.index] : null;
+              const translation = view.translation ? more?.trans?.[line.index] : null;
+              // With the original words hidden, the romanized line takes their place.
+              const main = view.original || !roman ? line.text : roman;
+              const showMain = view.original || Boolean(roman) || !translation;
+              return (
+                <li key={line.key} className={`lyric-line${now ? " is-now" : ""}${noteLines.has(line.key) ? " has-note" : ""}${line.carried ? " carried" : ""}${!line.text ? " gap" : ""}`}>
+                  <button
+                    className="lyric-text"
+                    title="Click to play from here · double-click to add a note"
+                    onClick={() => actions.seek(line.time)}
+                    onDoubleClick={() => (powers.edit || powers.suggest) && actions.addNote("lyric", line.time)}
+                  >
+                    {showMain && <span className="lyric-main">{now && main ? <KaraokeText text={main} progress={karaoke!.progress} /> : main || "♪"}</span>}
+                    {view.original && roman && <span className="lyric-roman">{roman}</span>}
+                    {translation && <span className="lyric-translation">{translation}</span>}
                   </button>
-                )}
-              </li>
-            ))}
+                  {powers.edit && line.text !== undefined && (
+                    <button className="lyric-add lyric-edit" title="Edit this line: its words and where it starts (E for the line being sung)" aria-label="Edit this lyric line" onClick={() => actions.editLine({ clipId: block.clip.id, index: line.index })}>
+                      <Icon name="pencil" size={13} />
+                    </button>
+                  )}
+                  {(powers.edit || powers.suggest) && (
+                    <button className="lyric-add" title={`${powers.suggest ? "Suggest" : "Add"} a note on this lyric (L for the line being sung)`} aria-label="Add a note on this lyric" onClick={() => actions.addNote("lyric", line.time)}>
+                      <Icon name="plus" size={14} />
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ol>
         )}
       </div>
@@ -189,6 +313,15 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
   const [follow, setFollow] = useState(true);
   const [lyricsOpen, setLyricsOpen] = useState(false);
   const [lookup, setLookup] = useState<string | null>(null);
+  const [lyricsFocus, setLyricsFocus] = useState<LyricsFocus | null>(null);
+  const [editingLine, setEditingLine] = useState<EditingLine | null>(null);
+  const [view, setViewState] = useState(savedView);
+  const setView = (next: LyricView) => {
+    if (!next.original && !next.romanized && !next.translation) return; // keep at least one
+    setViewState(next);
+    localStorage.setItem(VIEW_KEY, JSON.stringify(next));
+  };
+  const [keysOpen, setKeysOpen] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const latest = useRef(project);
   latest.current = project;
@@ -223,7 +356,23 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
     for (const p of placed) map.set(p.blockKey, [...(map.get(p.blockKey) ?? []), p]);
     return map;
   }, [placed]);
-  const nowBlock = blockAt(blocks, position);
+  // What's heard now: while playing, the speakers (Bluetooth headphones especially) are a moment behind the app, so
+  // the counts and lyrics light up with what's heard, not what's been sent out.
+  const heard = playing ? Math.max(0, position - engine.latency()) : position;
+  const nowBlock = blockAt(blocks, heard);
+  const allLines = useMemo(() => blocks.flatMap((b) => b.lines), [blocks]);
+  const lineBlock = useMemo(() => new Map(blocks.flatMap((b) => b.lines.map((l) => [l.key, b.key] as const))), [blocks]);
+  const nowLine = lineAt(allLines, heard);
+  const karaoke: Karaoke | null = nowLine ? { key: nowLine.key, progress: Math.min(1, Math.max(0, (heard - nowLine.time) / singingTime(nowLine.text, nowLine.end - nowLine.time))) } : null;
+  const karaokeBlock = nowLine ? lineBlock.get(nowLine.key) : undefined;
+
+  const { roman, loadingDictionary } = useRomanized(project, view.romanized);
+  const extras = useMemo(() => {
+    if (!view.romanized && !view.translation) return NO_EXTRAS;
+    const map = new Map<string, LineExtras>();
+    for (const s of project.sources) map.set(s.id, { roman: roman.get(s.id), trans: s.lyrics?.translation });
+    return map;
+  }, [project.sources, roman, view.romanized, view.translation]);
 
   // Look up lyrics for songs in the cut that haven't been looked up yet. Each song is looked up once per visit; a song
   // only takes the result if it still has no lyrics, so a late answer never overwrites lyrics chosen meanwhile.
@@ -272,12 +421,44 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
     setDraft({ on, time, ...moment });
   }, []);
 
+  // A note on the lyric being sung always goes with the lyrics (on the right), pinned to the start of the line, even
+  // when the line began in the 8-count before. Between lines it's pinned to the playhead.
+  const addLyricNote = useCallback(() => {
+    const p = latest.current;
+    const at = engine.playing ? Math.max(0, engine.position() - engine.latency()) : engine.position();
+    const lines = buildScript(p).flatMap((b) => b.lines);
+    const line = lineAt(lines, at);
+    addNote("lyric", line ? line.time : at);
+  }, [addNote]);
+
+  // Edit the words of the line being sung.
+  const editLineNow = useCallback(() => {
+    if (!powersRef.current.edit) return;
+    const p = latest.current;
+    const at = engine.playing ? Math.max(0, engine.position() - engine.latency()) : engine.position();
+    const line = lineAt(buildScript(p).flatMap((b) => b.lines), at);
+    if (!line) return;
+    const clip = activeClipAt(p, line.time + 1e-4);
+    if (!clip) return;
+    engine.pause();
+    setDraft(null);
+    setEditingLine({ clipId: clip.id, index: line.index });
+  }, []);
+
+  // A new note (or a line being edited) may be in another 8-count than the one in view: bring it into view.
+  useEffect(() => {
+    if (!draft && !editingLine) return;
+    const frame = requestAnimationFrame(() => scroller.current?.querySelector(".note-draft, .lyric-editor")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+    return () => cancelAnimationFrame(frame);
+  }, [draft, editingLine]);
+
   const authorRef = useRef(author);
   authorRef.current = author;
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
   const actions = useMemo<RowActions>(() => ({
+    editLine: (line) => { if (line) setDraft(null); setEditingLine(line); },
     seek,
     addNote,
     saveDraft: (text) => {
@@ -322,17 +503,42 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
         addNote("count", engine.position());
       } else if (e.key === "l" || e.key === "L") {
         e.preventDefault();
-        const block = blockAt(blocks, engine.position());
-        const line = block && lineAt(block.lines, engine.position());
-        addNote(line ? "lyric" : "count", line ? line.time : engine.position());
-      } else if (e.key === "Escape") setDraft(null);
+        addLyricNote();
+      } else if (e.key === "e" || e.key === "E") {
+        e.preventDefault();
+        editLineNow();
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        if (target?.closest("[role=slider], select")) return; // the seek bar moves itself
+        e.preventDefault();
+        seek(engine.position() + (e.key === "ArrowLeft" ? -5 : 5));
+      } else if (e.key === "?") {
+        setKeysOpen((open) => !open);
+      } else if (e.key === "Escape") {
+        setDraft(null);
+        setKeysOpen(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [addNote, blocks]);
+  }, [addNote, addLyricNote, editLineNow, seek]);
+
+  // "Check the lyrics" when the page opens, once lyrics have been looked up, if a song needs it and the choreographer
+  // hasn't skipped it for this dance.
+  const [checkOpen, setCheckOpen] = useState(false);
+  const [checking, setChecking] = useState<string | null>(null);
+  const checkAsked = useRef(false);
+  const lookingUp = Boolean(lookup?.startsWith("Looking"));
+  useEffect(() => {
+    if (checkAsked.current || !powers.edit || project.lyricsChecked || lookingUp) return;
+    const songs = songsToCheck(project);
+    if (songs.some((s) => s.lyrics === undefined && !lookup)) return; // not looked up yet
+    checkAsked.current = true;
+    if (songs.some(needsCheck)) setCheckOpen(true);
+  }, [project, lookingUp, lookup, powers.edit]);
 
   const draftBlock = draft ? blockAt(blocks, draft.time) : undefined;
-  const lyricCount = project.sources.filter((s) => s.lyrics?.synced && s.lyrics.lines.length && project.clips.some((c) => c.sourceId === s.id)).length;
+  const lyricCount = project.sources.filter((s) => s.lyrics?.lines.some((l) => l.time >= 0) && project.clips.some((c) => c.sourceId === s.id)).length;
+  const hasTranslation = project.sources.some((s) => s.lyrics?.translation?.some(Boolean));
   const songsInCut = new Set(project.clips.map((c) => c.sourceId)).size;
   const missingLyrics = project.sources.some((s) => s.lyrics === undefined && project.clips.some((c) => c.sourceId === s.id));
   const lookupNote = lookup && (missingLyrics || lookup.startsWith("Looking")) ? lookup : null;
@@ -359,7 +565,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
         )}
         {(powers.edit || powers.suggest) && <>
           <button className="btn btn-sm" onClick={() => addNote("count", engine.position())} title={`${powers.suggest ? "Suggest" : "Add"} a note on the count at the playhead (N)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on count" : "Note on count"} <kbd>N</kbd></button>
-          <button className="btn btn-sm" onClick={() => { const b = blockAt(blocks, engine.position()); const l = b && lineAt(b.lines, engine.position()); addNote(l ? "lyric" : "count", l ? l.time : engine.position()); }} title={`${powers.suggest ? "Suggest" : "Add"} a note on the lyric being sung (L)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on lyric" : "Note on lyric"} <kbd>L</kbd></button>
+          <button className="btn btn-sm" onClick={addLyricNote} title={`${powers.suggest ? "Suggest" : "Add"} a note on the lyric being sung (L)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on lyric" : "Note on lyric"} <kbd>L</kbd></button>
         </>}
         {myDancer && (
           <button className={`toggle${aboutMe ? " toggle-on" : ""}`} aria-pressed={aboutMe} onClick={() => setAboutMe(!aboutMe)} title="Show only the notes that tag you, your group, or everyone">About me</button>
@@ -371,13 +577,32 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
             <button key={c} aria-pressed={project.countsPerPhrase === c} onClick={() => commit((p) => ({ ...p, countsPerPhrase: c }))}>{c}s</button>
           ))}
         </div>}
-        <button className={`toggle${lyricsOpen ? " toggle-on" : ""}`} aria-pressed={lyricsOpen} onClick={() => setLyricsOpen(!lyricsOpen)}>
+        {lyricCount > 0 && (
+          <div className="seg lyric-view" role="group" aria-label="Lyrics show">
+            <span className="seg-label">Show</span>
+            <button aria-pressed={view.original} title="The words as sung" onClick={() => setView({ ...view, original: !view.original })}>Original</button>
+            <button aria-pressed={view.romanized} title="Korean, Japanese and Chinese lyrics in the Latin alphabet" onClick={() => setView({ ...view, romanized: !view.romanized })}>Romanized</button>
+            <button aria-pressed={view.translation} title={hasTranslation ? "The translation you pasted in Lyrics" : "Paste a translation in Lyrics (Add translation) to show it here"} onClick={() => setView({ ...view, translation: !view.translation })}>Translation</button>
+          </div>
+        )}
+        {view.romanized && loadingDictionary && <span className="toolbar-hint small working">Loading the Japanese dictionary to romanize kanji…</span>}
+        <button className={`toggle${lyricsOpen ? " toggle-on" : ""}`} aria-pressed={lyricsOpen} onClick={() => setLyricsOpen(!lyricsOpen)} title="Find, time, edit and translate the lyrics">
           <Icon name="lyrics" size={16} /> Lyrics <span className="muted small">{lyricCount}/{songsInCut}</span>
         </button>
         <button className={`toggle${follow ? " toggle-on" : ""}`} aria-pressed={follow} onClick={() => setFollow(!follow)} title="Keep the current count in view while playing">
           <Icon name="follow" size={16} /> Follow music
         </button>
         {lookupNote && !lyricsOpen && <span className="toolbar-hint small working">{lookup}</span>}
+        <div className="keys-help">
+          <button className={`toggle${keysOpen ? " toggle-on" : ""}`} aria-expanded={keysOpen} onClick={() => setKeysOpen(!keysOpen)} title="Keyboard shortcuts (?)">Keys <kbd>?</kbd></button>
+          {keysOpen && (
+            <div className="keys-pop" role="dialog" aria-label="Keyboard shortcuts">
+              <ul>
+                {KEYS.map(([key, what]) => <li key={key}><kbd>{key}</kbd><span>{what}</span></li>)}
+              </ul>
+            </div>
+          )}
+        </div>
       </div>
 
       <div className={`notes-body${lyricsOpen ? " with-panel" : ""}`}>
@@ -400,7 +625,11 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
               project={project}
               block={block}
               isNow={block === nowBlock}
-              nowTime={block === nowBlock ? position : null}
+              nowTime={block === nowBlock ? heard : null}
+              karaoke={block.key === karaokeBlock ? karaoke : null}
+              editingLine={editingLine}
+              view={view}
+              extras={extras}
               notes={notesByBlock.get(block.key) ?? NO_NOTES}
               draft={draftBlock === block ? draft : null}
               editingId={editingId}
@@ -431,14 +660,34 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
             <button className="btn btn-sm btn-primary back-to-music" onClick={() => setFollow(true)}><Icon name="follow" size={15} /> Back to the music</button>
           )}
         </div>
-        {lyricsOpen && <LyricsPanel project={project} lookup={lookupNote} onClose={() => setLyricsOpen(false)} />}
+        {lyricsOpen && <LyricsPanel project={project} lookup={lookupNote} focus={lyricsFocus} onClose={() => setLyricsOpen(false)} />}
       </div>
 
-      <CountStrip blocks={blocks} notes={placed} position={position} duration={duration} onSeek={seek} />
+      {(checkOpen || checking) && (
+        <LyricsCheck
+          project={project}
+          onOpen={(sourceId, mode) => {
+            setCheckOpen(false);
+            setLyricsOpen(true);
+            setLyricsFocus({ sourceId, mode, n: Date.now() });
+          }}
+          onChecking={(id) => {
+            setChecking(id);
+            if (id) setFollow(true);
+          }}
+          onClose={(forGood) => {
+            setCheckOpen(false);
+            setChecking(null);
+            if (forGood) commit((p) => ({ ...p, lyricsChecked: true }));
+          }}
+        />
+      )}
+
+      <CountStrip blocks={blocks} notes={placed} position={heard} duration={duration} onSeek={seek} />
 
       <footer className="cut-footer">
         <Transport duration={duration} onToggle={() => engine.toggle(project)} onSeek={seek}>
-          <div className="seg speed" role="group" aria-label="Speed">
+          <div className="seg speed" role="group" aria-label="Speed" title="Play slower to learn the moves (the pitch stays the same)">
             <span className="seg-label">{preparing ? "Preparing…" : "Speed"}</span>
             {SPEEDS.map((s) => (
               <button key={s} aria-pressed={rate === s} disabled={preparing} onClick={() => engine.setRate(project, s)}>{speedLabel(s)}</button>

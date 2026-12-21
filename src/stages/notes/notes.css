@@ -1,0 +1,90 @@
+/* Notes page: karaoke lyrics, romanized and translated lines, editing a lyric line, checking the lyrics, and the keys
+   list. Loaded by NotesStage.tsx after styles.css, so these rules win where they overlap. */
+
+/* ---------- lyric lines ---------- */
+.notes-stage { --lyric-lit: #fff; --lyric-dim: #77768a; --lyric-sung: var(--accent); }
+[data-theme="light"] .notes-stage { --lyric-lit: #111; --lyric-dim: #a19fad; }
+
+.lyric-text { display: grid; gap: 1px; }
+.lyric-main { display: block; }
+.lyric-roman { display: block; color: var(--muted); font-size: 13px; font-weight: 550; letter-spacing: 0; }
+.lyric-translation { display: block; color: var(--muted); font-size: 13px; font-weight: 500; font-style: italic; letter-spacing: 0; }
+.lyric-line.is-now .lyric-roman, .lyric-line.is-now .lyric-translation { color: var(--ink); opacity: .8; }
+.lyric-line.is-now { background: var(--accent-soft); }
+
+/* Karaoke: each word (or character) fills from left to right as it's sung. --p is how far through the line the
+   singing is; each part starts at --a and lasts --d of the line. */
+.karaoke > span {
+  --w: clamp(0%, calc((var(--p) - var(--a)) / var(--d) * 100%), 100%);
+  background: linear-gradient(90deg, var(--lyric-sung) var(--w), var(--lyric-dim) var(--w));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* The pencil and plus beside a line: show on hover, and always on touch screens. */
+.lyric-edit { margin-left: -2px; }
+@media (hover: none) { .lyric-add { opacity: .7; } }
+
+/* ---------- editing a line ---------- */
+.lyric-line.is-editing { display: block; padding: 6px; background: var(--panel-2); }
+.lyric-editor { display: grid; gap: 6px; }
+.lyric-editor input { width: 100%; height: 34px; padding: 0 9px; border: 1px solid var(--accent); border-radius: 6px; background: var(--bg); color: var(--ink); font: 650 15px/1 var(--font); }
+.lyric-editor input:focus { outline: none; }
+.lyric-editor-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lyric-editor-start { min-width: 72px; font-variant-numeric: tabular-nums; }
+.lyric-editor .hint { margin: 0; }
+
+/* Paired nudges: the two buttons of a pair sit together, a gap between pairs. */
+.nudge-pairs { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.nudge-pair { display: inline-flex; }
+.nudge-pair > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.nudge-pair > .btn:last-child { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+
+/* ---------- Lyrics panel ---------- */
+.lyrics-offset { display: grid; gap: 6px; }
+.lyrics-actions { flex-wrap: wrap; gap: 6px; }
+.tap-lines { display: grid; gap: 1px; max-height: 220px; margin: 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+.tap-lines button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 4px 8px; border: 0; background: none; color: var(--muted); font-size: 12.5px; text-align: left; }
+.tap-lines button:hover { background: var(--panel-2); color: var(--ink); }
+.tap-lines .is-timed button { color: var(--ink); }
+.tap-lines .is-next button { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.tap-time { flex: none; width: 38px; font-variant-numeric: tabular-nums; }
+.lineup { display: grid; gap: 8px; }
+.lineup-pick { display: grid; gap: 2px; }
+.lineup-pick select { height: 30px; max-width: 100%; }
+
+/* ---------- Check the lyrics ---------- */
+.modal.lyrics-check { width: min(620px, 100%); gap: 10px; }
+.lyrics-check-songs { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.lyrics-check-songs li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.lyrics-check-songs li > div:first-child { display: grid; gap: 2px; min-width: 200px; }
+.lyrics-check-songs strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lyrics-check-foot { align-items: center; }
+.lyrics-check-bar { position: fixed; left: 16px; bottom: 150px; z-index: 60; display: grid; gap: 10px; width: min(400px, calc(100vw - 32px)); padding: 14px 16px; border: 1px solid rgb(242 184 75 / .5); border-radius: 12px; background: var(--panel); box-shadow: 0 16px 50px rgb(0 0 0 / .5); }
+[data-theme="light"] .lyrics-check-bar { box-shadow: 0 16px 50px rgb(0 0 0 / .15); }
+.lyrics-check-bar-head { display: grid; gap: 2px; }
+.lyrics-check-actions { flex-wrap: wrap; gap: 8px; }
+
+/* ---------- keys ---------- */
+.keys-help { position: relative; }
+.keys-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; width: 300px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel); box-shadow: 0 12px 40px rgb(0 0 0 / .45); }
+.keys-pop ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.keys-pop li { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+.keys-pop kbd { min-width: 40px; }
+.lyric-view button { padding: 0 8px; }
+
+/* ---------- where notes go ----------
+   A note on a lyric always sits in the right-hand column, a note on a count on the left (or under the 8-count when
+   there's less room). Pin each column to its grid column explicitly, so a note can't land in the wrong one. */
+.script-row > .note-col-count { grid-column: 1; grid-row: 1; }
+.script-row > .block { grid-column: 2; grid-row: 1; }
+.script-row > .note-col-lyric { grid-column: 3; grid-row: 1; }
+@container (max-width: 860px) {
+  .script-row > .block { grid-column: 1; grid-row: 1; }
+  .script-row > .note-col-count { grid-column: 1; grid-row: 2; }
+  .script-row > .note-col-lyric { grid-column: 2; grid-row: 1 / span 2; }
+}
+@container (max-width: 560px) {
+  .script-row > .block, .script-row > .note-col-count, .script-row > .note-col-lyric { grid-column: 1; grid-row: auto; }
+}

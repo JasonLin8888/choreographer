@@ -124,6 +124,12 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
     if (project && project.stage !== current) update((p) => ({ ...p, stage: current }));
   }, [project, current, update]);
 
+  // Leaving a stage (another tab, or out of the dance) stops whatever was playing there: the music and any video.
+  useEffect(() => () => {
+    if (engine.playing) engine.pause();
+    document.querySelectorAll("video").forEach((v) => { if (!v.paused) v.pause(); });
+  }, [current]);
+
   // Which dancer this person is: matched by the choreographer, or picked here.
   const [myDancer, setMyDancer] = useMyDancer();
   const myEmail = useGoogle((s) => s.session?.user.email.toLowerCase() ?? "");

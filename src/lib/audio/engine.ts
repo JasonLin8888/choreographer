@@ -37,8 +37,8 @@ function scheduleClips(ctx: BaseAudioContext, project: Project, buffers: Map<str
     const fadeOut = Math.min(clip.fadeOut, duration - fadeIn);
     const level = (t: number) => {
       let g = base;
-      if (fadeIn > 0 && t < fadeIn) g *= fadeInLevel(clip.fadeInShape, t / fadeIn);
-      if (fadeOut > 0 && t > duration - fadeOut) g *= fadeOutLevel(clip.fadeOutShape, (t - (duration - fadeOut)) / fadeOut);
+      if (fadeIn > 0 && t < fadeIn) g *= fadeInLevel(clip.fadeInShape, t / fadeIn, clip.fadeInFrom ?? 0);
+      if (fadeOut > 0 && t > duration - fadeOut) g *= fadeOutLevel(clip.fadeOutShape, (t - (duration - fadeOut)) / fadeOut, clip.fadeOutTo ?? 0);
       return g;
     };
     gain.gain.value = level(into);

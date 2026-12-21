@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { usePlayhead } from "../../components/Transport";
 import { moveStart, transitionTooLong, type TimedFormation } from "../../lib/blocking";
 import type { Block } from "../../lib/script";
 import type { Project } from "../../lib/types";
@@ -6,11 +7,15 @@ import { clamp } from "../../lib/util";
 
 // The whole cut, left to right: a line on every count 1, a diamond where each formation is set, and a bar for the
 // counts dancers spend moving into it (striped when the transition hasn't been timed, red when it doesn't fit).
+// Press and drag along it to scrub: the dancers on the stage follow. It follows the playhead itself, every frame,
+// so the rest of the Blocking page doesn't have to.
 
 const H = 64;
 
-export function FormationBar({ project, blocks, timed, current, position, duration, onSeek, onPick, warned }: { warned: Set<number>; project: Project; blocks: Block[]; timed: TimedFormation[]; current: string | null; position: number; duration: number; onSeek: (time: number) => void; onPick: (index: number) => void }) {
+export function FormationBar({ project, blocks, timed, current, duration, onSeek, onPick, warned }: { warned: Set<number>; project: Project; blocks: Block[]; timed: TimedFormation[]; current: string | null; duration: number; onSeek: (time: number) => void; onPick: (index: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
+  const { position } = usePlayhead();
+  const scrubbing = useRef(false);
   const [width, setWidth] = useState(800);
   useEffect(() => {
     const el = box.current;
@@ -19,17 +24,23 @@ export function FormationBar({ project, blocks, timed, current, position, durati
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  const timeAt = (e: React.PointerEvent) => clamp(((e.clientX - e.currentTarget.getBoundingClientRect().left - 8) / (width - 16)) * duration, 0, duration);
   const x = (t: number) => (duration > 0 ? (t / duration) * (width - 16) + 8 : 8);
 
   return (
     <div
       ref={box}
       className="formation-bar"
+      title="Click or drag to move the playhead"
       onPointerDown={(e) => {
         if ((e.target as Element).closest(".fbar-formation")) return;
-        const rect = e.currentTarget.getBoundingClientRect();
-        onSeek(clamp(((e.clientX - rect.left - 8) / (width - 16)) * duration, 0, duration));
+        e.currentTarget.setPointerCapture(e.pointerId);
+        scrubbing.current = true;
+        onSeek(timeAt(e));
       }}
+      onPointerMove={(e) => scrubbing.current && onSeek(timeAt(e))}
+      onPointerUp={() => { scrubbing.current = false; }}
+      onPointerCancel={() => { scrubbing.current = false; }}
     >
       <svg width={width} height={H}>
         <defs>

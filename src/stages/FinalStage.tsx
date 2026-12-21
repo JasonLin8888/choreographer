@@ -18,6 +18,7 @@ import { clamp, formatPrecise, formatTime } from "../lib/util";
 import { decodeVideoAudio, trusted, videoDuration } from "../lib/video";
 import { EditStrip, useThumbnails } from "./final/EditStrip";
 import { useLineUp } from "./video/LineUp";
+import { KeysHint } from "./video/KeysHint";
 
 // Stage 7: final edit. Take the final recording (uploaded here, or any take or rehearsal video), swap the phone's sound
 // for the clean music cut (lined up by sound, part by part if the dancers restarted), trim the ends and cut out stops,
@@ -297,7 +298,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
       setDriveSave({ kind: "error", message: e instanceof Error ? e.message : String(e) });
     }
   };
-  const startExport = async () => {
+  const startExport = async (toDrive = false) => {
     if (!blob || !track || !edit) return;
     stop();
     setExporting({ kind: ffmpegReady() ? "encoding" : "loading", progress: 0 } as Exporting);
@@ -313,6 +314,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
       });
       setExporting({ kind: "done", url: URL.createObjectURL(out), blob: out, size: out.size, name: `${project.name}.mp4` });
       setDriveSave(null);
+      if (toDrive) void exportToDrive(out, `${project.name}.mp4`);
     } catch (e) {
       setExporting((x) => (x.kind === "idle" ? x : { kind: "error", message: e instanceof Error && !/terminate/i.test(e.message) ? e.message : "The export stopped." }));
     }
@@ -404,14 +406,24 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
                 {compare && <span className="final-compare-note">Before</span>}
               </div>
               <div className="record-controls">
-                <button className="play-btn" aria-label={playing ? "Pause" : "Play"} onClick={toggle} disabled={!track}><Icon name={playing ? "pause" : "play"} /></button>
+                <button className="play-btn" title={playing ? "Pause (Space)" : "Play (Space)"} aria-label={playing ? "Pause (Space)" : "Play (Space)"} aria-keyshortcuts="Space" onClick={toggle} disabled={!track}><Icon name={playing ? "pause" : "play"} /></button>
                 <span className="time">{formatTime(editedTimeAt(segments, time))} / {formatTime(total)}</span>
                 <span className="muted small">{segments.length > 1 ? `${segments.length} parts` : "1 part"} · at {formatPrecise(time)} in the video</span>
                 <span className="grow" />
                 <button className="btn btn-sm" onClick={() => setSegments((s) => split(s, time))} title="Split the part at the playhead (S)"><Icon name="scissors" size={15} /> Split <kbd>S</kbd></button>
                 <button className="btn btn-sm" onClick={() => setSegments((s) => trimAt(s, time, false))} title="Cut everything before the playhead (I)">Start here <kbd>I</kbd></button>
                 <button className="btn btn-sm" onClick={() => setSegments((s) => trimAt(s, time, true))} title="Cut everything after the playhead (O)">End here <kbd>O</kbd></button>
-                <button className="btn btn-sm btn-ghost btn-danger" disabled={!selected || segments.length < 2} onClick={() => selected && removePart(selected.id)} title="Cut out the selected part (⌫)"><Icon name="trash" size={14} /> Cut out part</button>
+                <button className="btn btn-sm btn-ghost btn-danger" disabled={!selected || segments.length < 2} onClick={() => selected && removePart(selected.id)} title="Cut out the selected part (⌫)"><Icon name="trash" size={14} /> Cut out part <kbd>⌫</kbd></button>
+                <KeysHint keys={[
+                  { keys: ["Space"], what: "Play or pause" },
+                  { keys: ["←", "→"], what: "One frame back or forward" },
+                  { keys: ["Shift", "←", "→"], what: "One second back or forward" },
+                  { keys: ["S"], what: "Split the part at the playhead" },
+                  { keys: ["I"], what: "Start here (cut everything before)" },
+                  { keys: ["O"], what: "End here (cut everything after)" },
+                  { keys: ["⌫"], what: "Cut out the selected part" },
+                  { keys: ["Esc"], what: "Unselect the part" },
+                ]} />
               </div>
               <EditStrip duration={duration} segments={segments} time={time} selectedId={selectedId} thumbs={thumbs} ticks={ticks} countsPerPhrase={project.countsPerPhrase} onSeek={(t) => seek(t)} onSelect={setSelectedId} />
               <p className="muted small final-help">Split (S) where the dancers stopped, click the stop and cut it out (⌫). Drag a part's ends to trim. Gold lines are where each {project.countsPerPhrase}-count starts in the music.</p>
@@ -461,10 +473,14 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
                     <span className="muted"> ({syncing === take.id || partSyncing ? "lining up…" : target ? (target.start === undefined ? "same as the video" : "lined up on its own") : { recorded: "recorded with the music", auto: "lined up by sound", manual: "lined up by hand", unsynced: "not lined up yet" }[take.synced]})</span>
                   </p>
                   <div className="row">
-                    <button className="btn btn-sm" onClick={() => nudge(-beatAt(project, Math.max(0, begins)))}>−1 count</button>
-                    <button className="btn btn-sm" onClick={() => nudge(-0.1)}>−0.1</button>
-                    <button className="btn btn-sm" onClick={() => nudge(0.1)}>+0.1</button>
-                    <button className="btn btn-sm" onClick={() => nudge(beatAt(project, Math.max(0, begins)))}>+1 count</button>
+                    <div className="nudge-pair" role="group" aria-label="Move by a count">
+                      <button className="btn btn-sm" title="Move the video one count earlier against the music" onClick={() => nudge(-beatAt(project, Math.max(0, begins)))}>−1 count</button>
+                      <button className="btn btn-sm" title="Move the video one count later against the music" onClick={() => nudge(beatAt(project, Math.max(0, begins)))}>+1 count</button>
+                    </div>
+                    <div className="nudge-pair" role="group" aria-label="Move by a tenth of a second">
+                      <button className="btn btn-sm" title="Move the video a tenth of a second earlier against the music" onClick={() => nudge(-0.1)}>−0.1 s</button>
+                      <button className="btn btn-sm" title="Move the video a tenth of a second later against the music" onClick={() => nudge(0.1)}>+0.1 s</button>
+                    </div>
                   </div>
                   <div className="row">
                     <button className="btn btn-sm" disabled={syncing !== null || partSyncing} onClick={() => void lineUpTarget()}>Line up {target ? "this part" : "the video"} by sound</button>
@@ -515,7 +531,10 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
                 {SIZES.map((s) => <button key={s.label} aria-pressed={size === s.height} disabled={busy} onClick={() => setSize(s.height)}>{s.label}</button>)}
               </div>
               {exporting.kind === "idle" || exporting.kind === "error" || exporting.kind === "done" ? (
-                <button className="btn btn-primary" disabled={!track || !blob} onClick={() => void startExport()}><Icon name="download" size={16} /> Export MP4 ({formatTime(total)})</button>
+                <div className="row">
+                  <button className="btn btn-primary" disabled={!track || !blob} onClick={() => void startExport()}><Icon name="download" size={16} /> Export MP4 ({formatTime(total)})</button>
+                  {signedIn && <button className="btn" disabled={!track || !blob || driveSave?.kind === "saving"} title={`Export, then save the MP4 to ${saveFolderName("final")}`} onClick={() => void startExport(true)}><Icon name="drive" size={16} /> Export and save to Drive</button>}
+                </div>
               ) : (
                 <div className="export-progress">
                   <div className="export-bar"><div style={{ width: `${exporting.kind === "encoding" ? exporting.progress * 100 : 0}%` }} /></div>
@@ -535,7 +554,8 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
                 <p className="small export-error">Couldn't save to Drive: {driveSave.message}</p>
               )}
               {exporting.kind === "error" && <p className="small export-error">{exporting.message}</p>}
-              <p className="muted small">Made in this browser; nothing is uploaded. Longer and bigger videos take a while.</p>
+              {!signedIn && <p className="muted small">Sign in with Google (the Drive button at the top) to save the video to Drive too.</p>}
+              <p className="muted small">Made in this browser; it's only uploaded if you save it to Drive. Longer and bigger videos take a while.</p>
             </section>
           </aside>
         )}
