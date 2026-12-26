@@ -972,3 +972,7 @@ kbd { padding: 1px 5px; border: 1px solid var(--line-2); border-radius: 4px; fon
 /* Final cut: the readouts change every frame; fixed widths and even-width digits keep the buttons from shifting. */
 .final-main .record-controls .final-time { min-width: 12ch; text-align: right; white-space: nowrap; }
 .final-main .record-controls .final-where { min-width: 31ch; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sound-details { margin-top: 8px; }
+.sound-details summary { cursor: pointer; color: var(--muted, #888); }
+.sound-details ul { margin: 6px 0; padding-left: 18px; word-break: break-word; }
+.sound-details li { margin: 2px 0; }

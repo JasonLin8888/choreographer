@@ -107,29 +107,49 @@ export const trusted = (r: SyncResult) => r.confidence >= 4 && r.match >= 0.3;
 // The video's sound. The browser reads most phone videos directly; when it can't (some phones add a second audio
 // track in a format browsers don't play, like spatial audio, and the browser may pick that one) or what it reads is
 // silent, ffmpeg (the export engine) pulls each audio track out as plain WAV and the first one with sound is used.
-export async function decodeVideoAudio(blob: Blob, ctx: BaseAudioContext) {
+export async function decodeVideoAudio(blob: Blob, ctx: BaseAudioContext, note: (line: string) => void = () => {}) {
+  note(`Video file: ${blob.size >= 1e9 ? `${(blob.size / 1e9).toFixed(2)} GB` : `${Math.round(blob.size / 1e6)} MB`}${blob.type ? `, ${blob.type}` : ""}`);
   let direct: AudioBuffer | null = null;
   // The browser can only decode a video it can hold in memory whole; a big phone video (often 2 GB or more) goes
   // straight to ffmpeg, which reads it a piece at a time.
   if (blob.size < 1e9) {
     try {
       direct = await ctx.decodeAudioData(await blob.arrayBuffer());
+      note(`Browser read ${direct.duration.toFixed(1)} s of sound, ${direct.numberOfChannels} channel(s), loudest ${loudest(direct).toFixed(3)}`);
       if (!isSilent(direct)) return direct;
-    } catch {
-      // fall through to ffmpeg
+    } catch (e) {
+      note(`Browser couldn't read it: ${e instanceof Error ? e.message : e}`);
     }
-  }
-  const { extractAudioTracks } = await import("./exportVideo");
-  for await (const wav of extractAudioTracks(blob)) {
-    try {
-      const sound = await ctx.decodeAudioData(wav.buffer as ArrayBuffer);
-      if (!isSilent(sound)) return sound;
-    } catch {
-      // try the next track
+  } else note("Browser skipped (file over 1 GB)");
+  const { extractAudioTracks, probeStreams } = await import("./exportVideo");
+  try {
+    for (const line of await probeStreams(blob)) note(`ffmpeg sees: ${line}`);
+    let i = 0;
+    for await (const wav of extractAudioTracks(blob)) {
+      i++;
+      try {
+        const sound = await ctx.decodeAudioData(wav.buffer as ArrayBuffer);
+        note(`Audio track ${i}: ${sound.duration.toFixed(1)} s, loudest ${loudest(sound).toFixed(3)}`);
+        if (!isSilent(sound)) return sound;
+      } catch (e) {
+        note(`Audio track ${i}: couldn't decode (${e instanceof Error ? e.message : e})`);
+      }
     }
+    if (!i) note("ffmpeg couldn't pull out any audio track");
+  } catch (e) {
+    note(`ffmpeg failed: ${e instanceof Error ? e.message : e}`);
   }
   if (direct) return direct; // really silent
   throw new Error("Couldn't read this video's sound");
+}
+
+export function loudest(b: AudioBuffer) {
+  let peak = 0;
+  for (let c = 0; c < b.numberOfChannels; c++) {
+    const d = b.getChannelData(c);
+    for (let i = 0; i < d.length; i += 31) peak = Math.max(peak, Math.abs(d[i]));
+  }
+  return peak;
 }
 
 function isSilent(b: AudioBuffer) {

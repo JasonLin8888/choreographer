@@ -45,6 +45,24 @@ export function cancelExport() {
   instance = null;
 }
 
+// What ffmpeg finds in a video: one line per stream (for the Sound details in Final edit).
+export async function probeStreams(video: Blob): Promise<string[]> {
+  const f = await ffmpeg();
+  const [input, release] = await mountVideo(f, video);
+  const lines: string[] = [];
+  const onLog = ({ message }: { message: string }) => {
+    if (/Stream #/.test(message)) lines.push(message.trim());
+  };
+  f.on("log", onLog);
+  try {
+    await f.exec(["-hide_banner", "-i", input]);
+  } finally {
+    f.off("log", onLog);
+    await release();
+  }
+  return lines;
+}
+
 // Each audio track of a video as a 48 kHz stereo WAV (for videos whose sound the browser can't read itself).
 export async function* extractAudioTracks(video: Blob, maxTracks = 4): AsyncGenerator<Uint8Array> {
   const f = await ffmpeg();

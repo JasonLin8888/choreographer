@@ -16,7 +16,7 @@ import { getMedia } from "../lib/media";
 import { useProject } from "../lib/store";
 import type { Effect, FinalEdit, Look, Segment, Take } from "../lib/types";
 import { clamp, formatPrecise, formatTime } from "../lib/util";
-import { decodeVideoAudio, trusted, videoDuration } from "../lib/video";
+import { decodeVideoAudio, loudest, trusted, videoDuration } from "../lib/video";
 import { EditStrip, useThumbnails } from "./final/EditStrip";
 import { EffectOverlay, EffectsPanel, usePoseTrack } from "./final/Effects";
 import { drawEffect } from "../lib/pose/effects";
@@ -112,6 +112,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
   const [playing, setPlaying] = useState(false);
   const [videoSound, setVideoSound] = useState<AudioBuffer | null>(null);
   const [soundState, setSoundState] = useState<"reading" | "ready" | "failed">("reading");
+  const [soundNotes, setSoundNotes] = useState<string[]>([]); // what reading the video's sound found (Sound details)
   const [cut, setCut] = useState<AudioBuffer | null>(null);
   const duration = take?.duration ?? 0;
   const thumbs = useThumbnails(url, duration);
@@ -124,6 +125,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
     let cancelled = false;
     setVideoSound(null);
     setSoundState("reading");
+    setSoundNotes([]);
     setFetching(null);
     void getMedia(take, (f) => !cancelled && setFetching(f)).then(async (file) => {
       setFetching(null);
@@ -147,7 +149,7 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
         commit((p) => (p.edit?.takeId === take.id ? { ...p, edit: { ...p.edit, segments: [{ id: p.edit.segments[0]?.id ?? `g_${Date.now()}`, in: 0, out: length }] } } : p));
       }
       try {
-        const sound = await decodeVideoAudio(file, engine.context());
+        const sound = await decodeVideoAudio(file, engine.context(), (line) => !cancelled && setSoundNotes((n) => [...n, line]));
         if (!cancelled) {
           setVideoSound(sound);
           setSoundState("ready");
@@ -182,6 +184,9 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
     if (sound === "music") return cut ? soundtrack(segments, cut, (s, t) => partStart(s, take) + t) : null;
     return soundtrack(segments, videoSound, (_, t) => t);
   }, [take, segments, sound, cut, videoSound]);
+
+  // For Sound details: how loud the video's sound and what's playing are (worked out once, not every frame).
+  const levels = useMemo(() => ({ sound: videoSound ? loudest(videoSound) : 0, track: track ? loudest(track) : 0 }), [videoSound, track]);
 
   // ---- playing: the sound is the clock, and the video follows it (jumping over what's cut out) ----
   const player = useRef<{ node: AudioBufferSourceNode; at: number; from: number } | null>(null);
@@ -517,6 +522,17 @@ export default function FinalStage({ onEditCut }: { onEditCut: () => void }) {
               </div>
               {sound === "video" && soundState === "reading" && <p className="muted small">Reading the video's sound… (a long video takes a moment; it plays silently until then)</p>}
               {sound === "video" && soundState === "failed" && <p className="muted small">Groovy couldn't read this video's sound, so it plays silently. Use the clean music cut, or try the video saved again from your phone's camera roll.</p>}
+              {sound === "video" && take && (
+                <details className="sound-details small">
+                  <summary>Sound details</summary>
+                  <ul>
+                    {soundNotes.map((line, i) => <li key={i}>{line}</li>)}
+                    <li>Status: {soundState}{videoSound ? `, ${videoSound.duration.toFixed(1)} s, loudest ${levels.sound.toFixed(3)}` : ""}</li>
+                    <li>Playing: {track ? `${track.duration.toFixed(1)} s, loudest ${levels.track.toFixed(3)}` : "nothing"}; sound output {engine.context().state}, {engine.context().sampleRate} Hz</li>
+                  </ul>
+                  <button className="btn btn-sm btn-ghost" onClick={() => void navigator.clipboard.writeText([...soundNotes, `Status: ${soundState}`, `Playing: ${track ? `${track.duration.toFixed(1)} s, loudest ${levels.track.toFixed(3)}` : "nothing"}; ${engine.context().state}, ${engine.context().sampleRate} Hz`, navigator.userAgent].join("\n"))}>Copy</button>
+                </details>
+              )}
               {!hasMusic && <p className="muted small">There's no music cut yet. <button className="link" onClick={onEditCut}>Make one</button> to swap it in.</p>}
               {sound === "music" && hasMusic && (
                 <>
