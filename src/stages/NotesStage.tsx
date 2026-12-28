@@ -35,6 +35,8 @@ import { RippleMaker } from "./notes/RippleMaker";
 import type { Part, Ripple } from "../lib/types";
 import { MOMENTS_INFO, MomentChips, useMusicIdeas, useMusicMap } from "../components/Moments";
 import type { EightInfo } from "../lib/musicMap";
+import { inLayer, useCurrentLayer } from "../lib/layers";
+import { LayerBar } from "../components/Layers";
 
 // Stage 3: notes for building the choreography. The music cut is laid out as a column of 8-counts with the lyrics sung
 // in each, scrolling along with the music like Spotify's lyrics. Notes pinned to a count go in the left margin, notes
@@ -214,6 +216,7 @@ interface RowActions {
   remove: (id: string) => void;
   approve: (id: string) => void;
   pin: (id: string) => void;
+  setLayer: (id: string, layerId: string | undefined) => void;
   openTake: (note: Note, time: number) => void;
 }
 
@@ -240,6 +243,8 @@ const ScriptRow = memo(function ScriptRow({ blocks, powers, tags, project, block
       from={p.note.takeId ? project.takes.find((t) => t.id === p.note.takeId)?.name : undefined}
       onFrom={p.note.takeId && project.takes.some((t) => t.id === p.note.takeId) ? () => actions.openTake(p.note, p.time) : undefined}
       onPin={p.note.takeId && powers.edit ? () => actions.pin(p.note.id) : undefined}
+      layers={project.layers}
+      onLayer={(l) => actions.setLayer(p.note.id, l)}
       until={p.end !== undefined ? momentLabel(blocks, project.countsPerPhrase, p.end) : undefined}
       active={nowTime !== null && Math.abs(nowTime - p.time) < 0.6}
       editing={editingId === p.note.id}
@@ -401,15 +406,19 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
   onNextRef.current = onNext;
   const takeNoteCount = project.notes.filter((n) => n.takeOnly && n.takeTime === undefined).length;
   const onlyMine = aboutMe && myDancer;
+  const [layer] = useCurrentLayer();
+  const layerRef = useRef(layer);
+  layerRef.current = layer;
   // Suggested notes show in place too, marked as suggestions.
   const { placed, outside } = useMemo(() => {
     let notes = project.suggestions?.length ? [...project.notes, ...project.suggestions] : project.notes;
+    if (layer) notes = notes.filter((n) => inLayer(layer, n));
     if (onlyMine) notes = notes.filter((n) => {
       const part = partOf(n, project);
       return part ? partHas(part, onlyMine, project) : isAbout(taggedIds(n.text, tags), onlyMine, project.groups);
     });
     return placeNotes(notes === project.notes ? project : { ...project, notes }, blocks, withTakeNotes ? "all" : "none");
-  }, [project, blocks, onlyMine, tags, withTakeNotes]);
+  }, [project, blocks, onlyMine, tags, withTakeNotes, layer]);
   const ripplesPlaced = useMemo(() => {
     const all = placeRipples(project, blocks);
     return onlyMine ? { placed: all.placed.filter((r) => r.ripple.dancerIds.includes(onlyMine)), outside: all.outside } : all;
@@ -547,7 +556,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
       const d = draftRef.current;
       if (!d) return;
       const now = Date.now();
-      const note: Note = { id: uid("n_"), sourceId: d.sourceId, songTime: d.songTime, on: d.on, text, author: useProject.getState().project?.share ? authorFor(true) : authorRef.current.trim() || "Choreographer", createdAt: now, updatedAt: now, ...(part && d.on === "count" ? { part } : {}) };
+      const note: Note = { id: uid("n_"), sourceId: d.sourceId, songTime: d.songTime, on: d.on, text, author: useProject.getState().project?.share ? authorFor(true) : authorRef.current.trim() || "Choreographer", createdAt: now, updatedAt: now, ...(part && d.on === "count" ? { part } : {}), ...(layerRef.current ? { layerId: layerRef.current } : {}) };
       // An assistant's note is a suggestion until the choreographer approves it.
       if (powersRef.current.suggest) commit((p) => ({ ...p, suggestions: [...(p.suggestions ?? []), { ...note, suggestedBy: powersRef.current.email }] }));
       else commit((p) => ({ ...p, notes: [...p.notes, note] }));
@@ -573,6 +582,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
       const { suggestedBy: _s, ...note } = found;
       return { ...p, notes: [...p.notes, { ...note, updatedAt: Date.now() }], suggestions: p.suggestions!.filter((n) => n.id !== id) };
     }),
+    setLayer: (id, layerId) => commit((p) => ({ ...p, notes: p.notes.map((n) => (n.id === id ? { ...n, layerId, updatedAt: Date.now() } : n)) })),
     pin: (id) => commit((p) => ({ ...p, notes: p.notes.map((n) => (n.id === id ? { ...n, takeOnly: n.takeOnly ? undefined : true, updatedAt: Date.now() } : n)) })),
     // "from Take 3": open Record on that take, at the moment the note was written.
     openTake: (note, time) => {
@@ -672,6 +682,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
           <button className="btn btn-sm" data-tour="notes-add" onClick={() => addNote("count", engine.position())} title={`${powers.suggest ? "Suggest" : "Add"} a note on the count at the playhead (N)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on count" : "Note on count"} <kbd>N</kbd></button>
           <button className="btn btn-sm" onClick={addLyricNote} title={`${powers.suggest ? "Suggest" : "Add"} a note on the lyric being sung (L)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on lyric" : "Note on lyric"} <kbd>L</kbd></button>
         </>}
+        {(project.layers?.length ?? 0) > 0 && <LayerBar compact />}
         {takeNoteCount > 0 && <span className="row-tight"><button className={`toggle${withTakeNotes ? " toggle-on" : ""}`} aria-pressed={withTakeNotes} onClick={() => setWithTakeNotes(!withTakeNotes)}>Take notes <span className="muted small">{takeNoteCount}</span></button><Info>Notes you wrote while watching takes that aren't pinned to the plan yet. Turn this on to see them here; pin one (the pin on its card) to keep it in the plan and on the prompter while recording.</Info></span>}
         {myDancer && (
           <button className={`toggle${aboutMe ? " toggle-on" : ""}`} aria-pressed={aboutMe} onClick={() => setAboutMe(!aboutMe)} title="Show only the notes that tag you, your group, or everyone">About me</button>

@@ -33,16 +33,37 @@ export function demoLength(demo: Demo, takes: Take[], cutLength: number) {
 }
 
 // A piece of video for the demo, from a clip or a whole take, synced to the music and on the first track it fits on.
-export function makeItem(demo: Demo, takes: Take[], from: { takeId: string; in: number; out: number; clipId?: string }): { item: DemoItem; trackCount: number } {
+// A new piece goes on the first track that's free at that time. With layers: a free track of the take's layer, else a
+// empty track with no layer yet (which becomes that layer's), else a new track for that layer. Pieces in no layer go
+// on tracks in no layer.
+export function makeItem(demo: Demo, takes: Take[], from: { takeId: string; in: number; out: number; clipId?: string }): { item: DemoItem; trackCount: number; trackLayers?: (string | null)[] } {
   const base = { id: uid("i_"), takeId: from.takeId, clipId: from.clipId, in: from.in, out: from.out, at: 0, synced: true, volume: 1 };
   const start = musicSpot(base, demo, takes);
   const end = start + (from.out - from.in);
-  let track = 0;
-  for (; track < demo.trackCount; track++) {
-    const busy = demo.items.some((i) => i.track === track && itemAt(i, demo, takes) < end - 1e-3 && itemEnd(i, demo, takes) > start + 1e-3);
-    if (!busy) break;
-  }
-  return { item: { ...base, track, at: start }, trackCount: Math.max(demo.trackCount, track + 1) };
+  const layer = takes.find((t) => t.id === from.takeId)?.layerId ?? null;
+  const free = (track: number) => !demo.items.some((i) => i.track === track && itemAt(i, demo, takes) < end - 1e-3 && itemEnd(i, demo, takes) > start + 1e-3);
+  const layerOf = (r: number) => demo.trackLayers?.[r] ?? null;
+  const tracks = Array.from({ length: demo.trackCount }, (_, r) => r);
+  const empty = (r: number) => !demo.items.some((i) => i.track === r);
+  let track = layer
+    ? tracks.find((r) => layerOf(r) === layer && free(r)) ?? tracks.find((r) => layerOf(r) === null && empty(r)) ?? -1
+    : tracks.find((r) => layerOf(r) === null && free(r)) ?? -1;
+  if (track < 0) track = demo.trackCount;
+  const trackCount = Math.max(demo.trackCount, track + 1);
+  if (!layer && !demo.trackLayers) return { item: { ...base, track, at: start }, trackCount };
+  const trackLayers = Array.from({ length: trackCount }, (_, r) => demo.trackLayers?.[r] ?? null);
+  if (layer && trackLayers[track] === null) trackLayers[track] = layer;
+  return { item: { ...base, track, at: start }, trackCount, trackLayers };
+}
+
+// What the preview and export show: everything (null), one layer's tracks ("l:<id>") or one track ("t:<n>", a single
+// angle). A layer's tracks show as a split screen of their own.
+export type DemoView = string | null;
+export function viewTracks(demo: Demo, view: DemoView): Set<number> | null {
+  if (!view) return null;
+  if (view.startsWith("t:")) return new Set([Number(view.slice(2))]);
+  const id = view.slice(2);
+  return new Set(Array.from({ length: demo.trackCount }, (_, r) => r).filter((r) => demo.trackLayers?.[r] === id));
 }
 
 export const clipItem = (clip: VideoClip) => ({ takeId: clip.takeId, in: clip.in, out: clip.out, clipId: clip.id });
@@ -178,9 +199,9 @@ export interface Shown {
 // What's on screen at time t, back to front: each piece's box (animating from the previous layout for TRANSITION
 // seconds when the pieces or the layout change), how visible it is, and which moment of its video to show. A gap
 // holds the last picture or goes black.
-export function sceneAt(demo: Demo, takes: Take[], list: Stretch[], t: number, aspects: (item: DemoItem) => number, solo: number | null = null): Shown[] {
+export function sceneAt(demo: Demo, takes: Take[], list: Stretch[], t: number, aspects: (item: DemoItem) => number, only: Set<number> | null = null): Shown[] {
   const frame = frameAspect(demo);
-  const pick = (s: Stretch | undefined) => (s && solo !== null ? { ...s, items: s.items.filter((i) => i.track === solo), layout: null } : s);
+  const pick = (s: Stretch | undefined) => (s && only ? { ...s, items: s.items.filter((i) => only.has(i.track)), layout: null } : s);
   const index = list.findIndex((s) => t >= s.from && t < s.to);
   const at = pick(index >= 0 ? list[index] : list[list.length - 1]);
   if (!at) return [];

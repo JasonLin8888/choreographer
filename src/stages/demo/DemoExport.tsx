@@ -4,6 +4,7 @@ import { canExportDemo, renderDemo } from "../../lib/demoExport";
 import { saveFolderName, saveToDrive } from "../../lib/driveSync";
 import { useGoogle } from "../../lib/google/auth";
 import type { Demo, DemoItem, Project } from "../../lib/types";
+import { viewTracks, type DemoView } from "../../lib/demo";
 
 // Export the demo as an MP4: as laid out (the split screen), or one track only (a single-angle version), to download
 // or save to the dance's Drive folder. Several versions of one demo can be exported this way.
@@ -16,14 +17,14 @@ type State =
 
 const STAGES: Record<string, string> = { videos: "Opening the videos…", frames: "Drawing the frames…", sound: "Mixing the sound…", finishing: "Putting it together…" };
 
-export function DemoExport({ project, demo, length, solo, cut, aspect }: { project: Project; demo: Demo; length: number; solo: number | null; cut: AudioBuffer | null; aspect: (item: DemoItem) => number }) {
+export function DemoExport({ project, demo, length, view, views, cut, aspect }: { project: Project; demo: Demo; length: number; view: DemoView; views: { view: DemoView; label: string }[]; cut: AudioBuffer | null; aspect: (item: DemoItem) => number }) {
   const [open, setOpen] = useState(false);
-  const [version, setVersion] = useState<number | null>(solo);
+  const [version, setVersion] = useState<DemoView>(view);
   const [state, setState] = useState<State>({ kind: "idle" });
   const [drive, setDrive] = useState<string | null>(null);
   const cancelled = useRef(false);
   const signedIn = useGoogle((s) => Boolean(s.session) && !s.expired);
-  useEffect(() => setVersion(solo), [solo, open]);
+  useEffect(() => setVersion(view), [view, open]);
   useEffect(() => () => { if (state.kind === "done") URL.revokeObjectURL(state.url); }, [state]);
 
   async function start() {
@@ -32,13 +33,14 @@ export function DemoExport({ project, demo, length, solo, cut, aspect }: { proje
     setState({ kind: "working", stage: STAGES.videos, fraction: 0 });
     try {
       const blob = await renderDemo({
-        project, demo, length, solo: version, cut, aspect,
+        project, demo, length, only: viewTracks(demo, version), cut, aspect,
         onStage: (s) => setState((x) => ({ kind: "working", stage: STAGES[s], fraction: x.kind === "working" ? x.fraction : 0 })),
         onProgress: (fraction) => setState((x) => (x.kind === "working" ? { ...x, fraction } : x)),
         isCancelled: () => cancelled.current,
       });
       if (!blob) return setState({ kind: "idle" });
-      const name = `${project.name} - ${demo.name}${version !== null ? ` (track ${version + 1})` : ""}.mp4`;
+      const label = views.find((v) => v.view === version)?.label;
+      const name = `${project.name} - ${demo.name}${version !== null && label ? ` (${label})` : ""}.mp4`;
       setState({ kind: "done", blob, url: URL.createObjectURL(blob), name });
     } catch (e) {
       setState({ kind: "failed", message: e instanceof Error ? e.message : String(e) });
@@ -70,7 +72,7 @@ export function DemoExport({ project, demo, length, solo, cut, aspect }: { proje
               <div className="seg" role="group" aria-label="Version">
                 <span className="seg-label">Version</span>
                 <button aria-pressed={version === null} onClick={() => setVersion(null)}>As laid out</button>
-                {Array.from({ length: demo.trackCount }, (_, r) => <button key={r} aria-pressed={version === r} onClick={() => setVersion(r)}>Track {r + 1} only</button>)}
+                {views.filter((v) => v.view !== null).map((v) => <button key={v.view} aria-pressed={version === v.view} onClick={() => setVersion(v.view)}>{v.label} only</button>)}
               </div>
               <p className="muted small">An MP4 ({demo.aspect}), exactly as the preview: layouts, which piece is in front, transitions, gaps and sound. It's made on this computer and takes a few minutes for a long demo.</p>
               <button className="btn btn-sm btn-primary" onClick={() => void start()}>{state.kind === "done" ? "Export again" : "Export"}</button>

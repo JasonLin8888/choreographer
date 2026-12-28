@@ -12,7 +12,7 @@ interface Props {
   scene: Shown[];
   stretch: Stretch | undefined;
   selectedId: string | null;
-  solo: number | null;
+  solo: boolean; // showing only some tracks (layouts are automatic then)
   aspect: (item: DemoItem) => number;
   onSelect: (id: string | null) => void;
   onChange: (fn: (d: Demo) => Demo) => void;
@@ -21,7 +21,7 @@ interface Props {
 
 export function DemoPreview({ demo, canvas, scene, stretch, selectedId, solo, aspect, onSelect, onChange, onTogglePlay }: Props) {
   const frame = useRef<HTMLDivElement>(null);
-  const editable = stretch && stretch.items.length > 1 && solo === null;
+  const editable = stretch && stretch.items.length > 1 && !solo;
 
   // Change the layout of the stretch at the playhead (making it its own layout if it was automatic).
   function setLayout(fn: (l: DemoLayout) => DemoLayout | null) {

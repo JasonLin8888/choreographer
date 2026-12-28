@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { authorHue, initials } from "../../lib/author";
-import type { Dancer, Note, Part, Project } from "../../lib/types";
+import type { Dancer, Layer, Note, Part, Project } from "../../lib/types";
 import { PartPicker } from "./PartPicker";
 import { partOf } from "../../lib/parts";
 import { TaggedText } from "../rehearsal/CommentCard";
@@ -89,9 +89,12 @@ interface CardProps {
   onFrom?: () => void; // a note written on a take: open that take at the moment
   until?: string; // a note on a stretch of the music: where it ends
   onPin?: () => void; // a note written on a take: pin it to the plan, or keep it on the take only
+  layers?: Layer[]; // with layers: which one the note is for (a tag; a menu for someone who can change it)
+  onLayer?: (layerId: string | undefined) => void;
 }
 
-export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, onEdit, onDelete, onSave, onCancel, canChange, onApprove, onFrom, until, onPin, tags = [], cast }: CardProps) {
+export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, onEdit, onDelete, onSave, onCancel, canChange, onApprove, onFrom, until, onPin, layers, onLayer, tags = [], cast }: CardProps) {
+  const layer = layers?.find((l) => l.id === note.layerId);
   const [part, setPart] = useState<Part | null>(null);
   useEffect(() => { if (editing) setPart(cast ? partOf(note, cast) : null); }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
   const suggestion = Boolean(note.suggestedBy);
@@ -113,7 +116,12 @@ export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, 
           </div>
         )}
       </header>
-      <p className="note-anchor">{suggestion && <span className="note-tag suggestion-tag">suggestion</span>}{anchor}{until && <> → {until}</>}{repeat && <span className="note-tag">repeat</span>}{from && (onFrom ? <button className="note-tag note-tag-link" title="Watch that moment in Record" onClick={(e) => { e.stopPropagation(); onFrom(); }}>from {from}</button> : <span className="note-tag">from {from}</span>)}{note.takeOnly && <span className="note-tag">not pinned</span>}</p>
+      <p className="note-anchor">{suggestion && <span className="note-tag suggestion-tag">suggestion</span>}{anchor}{until && <> → {until}</>}{repeat && <span className="note-tag">repeat</span>}{from && (onFrom ? <button className="note-tag note-tag-link" title="Watch that moment in Record" onClick={(e) => { e.stopPropagation(); onFrom(); }}>from {from}</button> : <span className="note-tag">from {from}</span>)}{note.takeOnly && <span className="note-tag">not pinned</span>}{layers && layers.length > 0 && (onLayer && canChange ? (
+        <select className="note-tag note-layer-pick" style={layer ? ({ "--layer": layer.color } as React.CSSProperties) : undefined} value={note.layerId ?? ""} aria-label="Layer" title="Which layer (choreography) this note is for" onClick={(e) => e.stopPropagation()} onChange={(e) => onLayer(e.target.value || undefined)}>
+          <option value="">every layer</option>
+          {layers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
+      ) : layer && <span className="layer-tag" style={{ "--layer": layer.color } as React.CSSProperties}>{layer.name}</span>)}</p>
       {editing && cast && note.on === "count" && <PartPicker cast={cast} value={part} onChange={setPart} />}
       {editing ? <NoteEditor initial={note.text} placeholder="Edit the note (type @Name to tag a dancer, a group, or @everyone)" onSave={(text) => onSave(text, cast && note.on === "count" ? part : undefined)} onCancel={onCancel} /> : <p className="note-text"><TaggedText text={note.text} dancers={tags} /></p>}
       {!editing && <NoteReplies id={note.id} replies={note.replies} />}

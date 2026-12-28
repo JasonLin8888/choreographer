@@ -12,8 +12,8 @@ export function addToDemo(from: { takeId: string; in: number; out: number; clipI
   commit((p) => {
     const demos = p.demos?.length ? p.demos : [newDemo("Demo")];
     const demo = demos[0];
-    const { item, trackCount } = makeItem(demo, p.takes, from);
-    return { ...p, demos: demos.map((d, i) => (i === 0 ? { ...d, items: [...d.items, item], trackCount } : d)) };
+    const { item, trackCount, trackLayers } = makeItem(demo, p.takes, from);
+    return { ...p, demos: demos.map((d, i) => (i === 0 ? { ...d, items: [...d.items, item], trackCount, ...(trackLayers ? { trackLayers } : {}) } : d)) };
   });
 }
 

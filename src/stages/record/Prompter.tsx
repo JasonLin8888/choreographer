@@ -3,6 +3,7 @@ import { blockAt, blockLabel, lineAt, placeNotes, type Block } from "../../lib/s
 import type { Note, Project } from "../../lib/types";
 import { partColor, partHas, partLabel, partOf, placeRipples, rippleCounts } from "../../lib/parts";
 import { useMyDancer } from "../../lib/me";
+import { inLayer, useCurrentLayer } from "../../lib/layers";
 import "../notes/parts.css";
 
 // The notes on screen while recording or watching a take, big enough to read from across the room: the 8-count and
@@ -10,7 +11,13 @@ import "../notes/parts.css";
 
 // takeId: watching a take, so its own notes (not pinned to the plan yet) show too. While recording, only the plan's.
 export function Prompter({ project, blocks, time, draft, takeId }: { project: Project; blocks: Block[]; time: number; draft?: React.ReactNode; takeId?: string }) {
-  const { placed } = useMemo(() => placeNotes(project, blocks, takeId ? { takeId } : "none"), [project, blocks, takeId]);
+  // With layers: the notes of the take's layer (or the layer being recorded), plus the ones for every layer.
+  const [current] = useCurrentLayer();
+  const layer = (takeId ? project.takes.find((t) => t.id === takeId)?.layerId : undefined) ?? current;
+  const { placed } = useMemo(() => {
+    const p = layer ? { ...project, notes: project.notes.filter((n) => inLayer(layer, n)) } : project;
+    return placeNotes(p, blocks, takeId ? { takeId } : "none");
+  }, [project, blocks, takeId, layer]);
   const ripples = useMemo(() => placeRipples(project, blocks).placed, [project, blocks]);
   const [me] = useMyDancer();
   const block = blockAt(blocks, time);

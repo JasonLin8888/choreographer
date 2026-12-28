@@ -88,6 +88,7 @@ export interface Note {
   part?: Part; // who does it: missing (or empty) means everyone
   ai?: boolean; // an idea from Groovy's assistant choreographer (author "Groovy (AI)"), added by the choreographer
   replies?: Reply[]; // a thread under the note (Groovy's AI replies, and people's)
+  layerId?: string; // the layer (parallel choreography) it's for; missing means every layer
 }
 
 // Who a note is for: groups and/or chosen dancers (see parts.ts). Empty means everyone.
@@ -218,6 +219,7 @@ export interface Take {
   createdAt: number;
   driveId?: string; // the video in the dance's Drive folder
   folder?: string; // which folder inside the linked Drive folder it's in ("Rehearsal Videos / 10/24")
+  layerId?: string; // the layer (parallel choreography) it was danced for
 }
 
 // A dancer in the piece. Their label on stage (initials) is worked out from the names, so it stays unique.

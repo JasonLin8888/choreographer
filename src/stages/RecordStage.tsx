@@ -9,6 +9,8 @@ import { addVideos, saveFolderName, saveVideoToDrive, videosForFinal } from "../
 import type { DriveFile } from "../lib/google/drive";
 import { DrivePicker } from "./rehearsal/DrivePicker";
 import { useJump } from "../lib/jump";
+import { inLayer, layerById, useCurrentLayer } from "../lib/layers";
+import { LayerBar, LayerTag } from "../components/Layers";
 import { TakeNotes } from "./record/TakeNotes";
 import { addToDemo, TakeClips } from "./record/TakeClips";
 import { useGoogle } from "../lib/google/auth";
@@ -39,6 +41,9 @@ import "./record/record.css";
 export default function RecordStage({ onNext, onEditCut }: { onNext: () => void; onEditCut: () => void }) {
   const project = useProject((s) => s.project)!;
   const { commit } = useProject.getState();
+  const [layer] = useCurrentLayer();
+  const layerRef = useRef(layer);
+  layerRef.current = layer;
   const { position } = usePlayhead();
   const [mode, setMode] = useState<"camera" | "watch">(project.takes.some((t) => t.kind !== "rehearsal") ? "watch" : "camera");
   const [takeId, setTakeId] = useState<string | null>(project.takes.filter((t) => t.kind !== "rehearsal").pop()?.id ?? null);
@@ -57,7 +62,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
   latest.current = project;
   const duration = timelineDuration(project);
   const blocks = useMemo(() => buildScript(project), [project.clips, project.sources, project.countsPerPhrase]); // eslint-disable-line react-hooks/exhaustive-deps
-  const takes = useMemo(() => project.takes.filter((t) => t.kind !== "rehearsal"), [project.takes]);
+  const takes = useMemo(() => project.takes.filter((t) => t.kind !== "rehearsal" && inLayer(layer, t)), [project.takes, layer]);
   const take = takes.find((t) => t.id === takeId) ?? null;
   const { stream: camera, error: cameraError } = useCamera(mode === "camera");
 
@@ -95,7 +100,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
     const fileKey = `take_${id}`;
     await saveFile(fileKey, blob);
     const count = latest.current.takes.filter((t) => t.kind !== "rehearsal").length + 1;
-    const newTake: Take = { id, name: `Take ${count}`, fileKey, mime: blob.type, duration: length, start, origin: "recorded", synced: "recorded", createdAt: Date.now() };
+    const newTake: Take = { id, name: `Take ${count}`, fileKey, mime: blob.type, duration: length, start, origin: "recorded", synced: "recorded", createdAt: Date.now(), layerId: layerRef.current ?? undefined };
     commit((p) => ({ ...p, takes: [...p.takes, newTake] }));
     setTakeId(id);
     setMode("watch");
@@ -129,6 +134,8 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
     setDriveFiles(null);
     const added = addVideos(files, "take");
     if (!added.length) return;
+    const inThis = layerRef.current;
+    if (inThis) commit((p) => ({ ...p, takes: p.takes.map((x) => (added.some((a) => a.id === x.id) ? { ...x, layerId: inThis } : x)) }));
     setTakeId(added[added.length - 1].id);
     setMode("watch");
     for (const t of added) {
@@ -150,7 +157,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
       const id = uid("t_");
       const fileKey = `take_${id}`;
       await saveFile(fileKey, file);
-      const newTake: Take = { id, name: file.name.replace(/\.[^.]+$/, ""), fileKey, mime: file.type, duration: await videoDuration(file), start: 0, origin: "uploaded", synced: "unsynced", createdAt: Date.now() };
+      const newTake: Take = { id, name: file.name.replace(/\.[^.]+$/, ""), fileKey, mime: file.type, duration: await videoDuration(file), start: 0, origin: "uploaded", synced: "unsynced", createdAt: Date.now(), layerId: layerRef.current ?? undefined };
       commit((p) => ({ ...p, takes: [...p.takes, newTake] }));
       setTakeId(id);
       setMode("watch");
@@ -236,7 +243,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
     const count = (project.videoClips ?? []).filter((c) => c.takeId === take.id).length + 1;
     const from = take.start + marks.in;
     const label = from <= duration ? momentLabel(blocks, project.countsPerPhrase, from).split(" · ")[0] : "after the music";
-    const clip = { id: uid("v_"), takeId: take.id, in: marks.in, out: marks.out, name: `${take.name} clip ${count}${label ? ` (${label})` : ""}`, createdAt: Date.now() };
+    const clip = { id: uid("v_"), takeId: take.id, in: marks.in, out: marks.out, name: `${take.name} clip ${count}${label ? ` (${label})` : ""}`, createdAt: Date.now(), layerId: take.layerId };
     commit((p) => ({ ...p, videoClips: [...(p.videoClips ?? []), clip] }));
     setMarks({ in: null, out: null });
     setNotice(`Saved ${clip.name}. Find it under the take, or in Demo.`);
@@ -266,7 +273,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
     if (!draft || !take) return;
     const now = Date.now();
     // A take's notes stay on it until pinned to the plan (in the takes list).
-    commit((p) => ({ ...p, notes: [...p.notes, { id: uid("n_"), ...draft, text, author: authorFor(Boolean(useProject.getState().project?.share)), createdAt: now, updatedAt: now, takeId: take.id, takeOnly: true }] }));
+    commit((p) => ({ ...p, notes: [...p.notes, { id: uid("n_"), ...draft, text, author: authorFor(Boolean(useProject.getState().project?.share)), createdAt: now, updatedAt: now, takeId: take.id, takeOnly: true, layerId: take.layerId }] }));
     setDraft(null);
   }
 
@@ -447,7 +454,9 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
             {signedIn && <button className="btn btn-sm" disabled={busy || checking} onClick={() => void pickFromDrive()}><Icon name="drive" size={15} /> {checking ? "Checking…" : "From Drive"}</button>}
             <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
           </div>
+          <div className="takes-layer"><LayerBar compact /></div>
           <h3 className="takes-title" data-tour="record-takes">Takes <span className="muted small">{takes.length}</span></h3>
+          {layer && <p className="muted small takes-layer-hint">New takes go in {layerById(project, layer)?.name}. Takes in no layer show here too.</p>}
           <ul className="takes-list">
             {[...takes].reverse().map((t) => {
               const noteCount = project.notes.filter((n) => n.takeId === t.id).length;
@@ -469,6 +478,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                     {relativeDate(t.createdAt)} · {t.origin === "recorded" ? "recorded here" : "uploaded"}
                     {noteCount ? ` · ${noteCount} note${noteCount > 1 ? "s" : ""}` : ""}
                     {t.driveId && <span title={`Saved to ${saveFolderName("take")}`}> · <Icon name="drive" size={12} /> in Drive</span>}
+                    {!layer && <> <LayerTag layer={layerById(project, t.layerId)} /></>}
                   </p>
                   {uploads[t.id] !== undefined && (
                     <div className="rh-progress"><span className="muted small">Saving to Drive… {Math.round(uploads[t.id] * 100)}%</span><div className="rh-progress-bar"><div style={{ width: `${uploads[t.id] * 100}%` }} /></div></div>
@@ -481,6 +491,18 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                       <TakeClips project={project} take={t} onSeek={(at) => { if (video.current) video.current.currentTime = at; setVideoTime(at); }} />
                       <p className="muted small">Lined up wrong? <Info side="left">If the counts on screen are ahead of or behind the dancing, nudge the video a count or a tenth of a second until a count 1 lands on the move.</Info></p>
                       <LineUpControls take={t} blocks={blocks} syncing={syncing === t.id} onLineUp={() => void lineUp(t)} />
+                      {(project.layers?.length ?? 0) > 0 && (
+                        <label className="row-tight small take-layer-pick">Layer
+                          <select value={t.layerId ?? ""} onChange={(e) => {
+                            const to = e.target.value || undefined;
+                            // Its clips and the notes written on it move with it.
+                            commit((p) => ({ ...p, takes: p.takes.map((x) => (x.id === t.id ? { ...x, layerId: to } : x)), videoClips: p.videoClips?.map((c) => (c.takeId === t.id ? { ...c, layerId: to } : c)), notes: p.notes.map((n) => (n.takeId === t.id ? { ...n, layerId: to } : n)) }));
+                          }}>
+                            <option value="">No layer (for everyone)</option>
+                            {project.layers!.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                          </select>
+                        </label>
+                      )}
                       <div className="row">
                         <button className="btn btn-sm" title="Put the whole take on the demo, where it was danced to the music" onClick={() => { addToDemo({ takeId: t.id, in: 0, out: t.duration }); setNotice(`Added ${t.name} to the demo.`); }}><Icon name="film" size={14} /> To demo</button>
                         <a className="btn btn-sm" href={url ?? undefined} download={`${project.name} - ${t.name}.${extensionFor(t.mime)}`} aria-disabled={!url}><Icon name="download" size={15} /> Download</a>

@@ -8,7 +8,7 @@ import type { Demo, DemoItem, Project } from "../../lib/types";
 // moment follows the clock (a hidden <video> per piece, corrected when it drifts), and every frame is drawn on one
 // canvas with the same scene the export uses. Each piece's own sound plays from its video, at its volume.
 
-export function useDemoPlayer(project: Project, demo: Demo | null, canvas: React.RefObject<HTMLCanvasElement | null>, length: number, solo: number | null) {
+export function useDemoPlayer(project: Project, demo: Demo | null, canvas: React.RefObject<HTMLCanvasElement | null>, length: number, only: Set<number> | null) {
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [cut, setCut] = useState<AudioBuffer | null>(null);
@@ -74,7 +74,7 @@ export function useDemoPlayer(project: Project, demo: Demo | null, canvas: React
     const s = sizes[item.takeId];
     return s ? s[0] / s[1] : 9 / 16;
   };
-  const sceneFor = (t: number): Shown[] => (demo ? sceneAt(demo, project.takes, list, t, aspect, solo) : []);
+  const sceneFor = (t: number): Shown[] => (demo ? sceneAt(demo, project.takes, list, t, aspect, only) : []);
 
   // The sound of each piece: muted unless the demo uses the videos' sound.
   const soundOf = (item: DemoItem) => (!demo || demo.sound === "music" || item.muted ? 0 : item.volume);
@@ -192,7 +192,7 @@ export function useDemoPlayer(project: Project, demo: Demo | null, canvas: React
   useEffect(() => {
     if (playing) play(timeRef.current);
     else follow(timeRef.current, false);
-  }, [demo, cut, solo, sizes]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [demo, cut, only, sizes]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => stopClock(), []);
 
   return { time, playing, play, pause, seek, cut, loading, sizes, list, sceneFor, aspect, videos: videos.current, urls };

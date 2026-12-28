@@ -22,13 +22,14 @@ interface Props {
   selectedId: string | null;
   layerColor: (track: number) => string | null;
   trackLabel: (track: number) => string;
+  trackMenu?: (track: number) => React.ReactNode; // shown on the track's label (which layer it is)
   onSeek: (t: number) => void;
   onSelect: (id: string | null) => void;
   onChange: (fn: (d: Demo) => Demo) => void;
   onGap: (s: Stretch) => void;
 }
 
-export function DemoTimeline({ project, demo, length, time, list, cut, blocks, selectedId, layerColor, trackLabel, onSeek, onSelect, onChange, onGap }: Props) {
+export function DemoTimeline({ project, demo, length, time, list, cut, blocks, selectedId, layerColor, trackLabel, trackMenu, onSeek, onSelect, onChange, onGap }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(800);
   const [zoom, setZoom] = useState(1);
@@ -157,7 +158,7 @@ export function DemoTimeline({ project, demo, length, time, list, cut, blocks, s
         <div className="demo-tl-ruler-label" />
         <div className="demo-tl-label" style={{ height: ROW }}>Music</div>
         {rows.map((r) => (
-          <div key={r} className="demo-tl-label" style={{ height: ROW, borderLeftColor: layerColor(r) ?? undefined }}>{trackLabel(r)}</div>
+          <div key={r} className="demo-tl-label" style={{ height: ROW, borderLeftColor: layerColor(r) ?? undefined }}><span className="demo-tl-label-name">{trackLabel(r)}</span>{trackMenu?.(r)}</div>
         ))}
         <button className="link small demo-tl-add" onClick={() => onChange((d) => ({ ...d, trackCount: d.trackCount + 1 }))}>+ Track</button>
       </div>

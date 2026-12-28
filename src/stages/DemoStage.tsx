@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Info } from "../components/Info";
-import { clipItem, demoLength, gapKey, gaps, itemAt, makeItem, musicSpot, newDemo, stretchAt, type Stretch } from "../lib/demo";
+import { clipItem, demoLength, gapKey, gaps, itemAt, makeItem, musicSpot, newDemo, stretchAt, viewTracks, type DemoView, type Stretch } from "../lib/demo";
+import { inLayer, layerById, useCurrentLayer } from "../lib/layers";
+import { LayerBar, LayerTag } from "../components/Layers";
 import { buildScript } from "../lib/script";
 import { useProject } from "../lib/store";
 import type { Demo, DemoItem, GapFill } from "../lib/types";
@@ -25,12 +27,15 @@ export default function DemoStage({ onNext, onRecord }: { onNext: () => void; on
   const [demoId, setDemoId] = useState<string | null>(demos[0]?.id ?? null);
   const demo = demos.find((d) => d.id === demoId) ?? demos[0] ?? null;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [solo, setSolo] = useState<number | null>(null);
+  const [view, setView] = useState<DemoView>(null);
+  const [layer] = useCurrentLayer();
   const canvas = useRef<HTMLCanvasElement>(null);
   const blocks = useMemo(() => buildScript(project), [project.clips, project.sources, project.countsPerPhrase]); // eslint-disable-line react-hooks/exhaustive-deps
   const cutLength = timelineDuration(project);
   const length = demo ? demoLength(demo, project.takes, cutLength) : 0;
-  const player = useDemoPlayer(project, demo, canvas, length, solo);
+  const trackKey = demo ? `${demo.trackCount}|${(demo.trackLayers ?? []).join(",")}` : "";
+  const only = useMemo(() => (demo ? viewTracks(demo, view) : null), [view, trackKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const player = useDemoPlayer(project, demo, canvas, length, only);
   const stretch = demo ? stretchAt(player.list, player.time) : undefined;
   const scene = player.sceneFor(player.time);
   const selected = demo?.items.find((i) => i.id === selectedId) ?? null;
@@ -54,8 +59,8 @@ export default function DemoStage({ onNext, onRecord }: { onNext: () => void; on
       ...p,
       demos: (p.demos ?? []).map((d) => {
         if (d.id !== id) return d;
-        const { item, trackCount } = makeItem(d, p.takes, from);
-        return { ...d, items: [...d.items, item], trackCount };
+        const { item, trackCount, trackLayers } = makeItem(d, p.takes, from);
+        return { ...d, items: [...d.items, item], trackCount, ...(trackLayers ? { trackLayers } : {}) };
       }),
     }));
   }
@@ -100,10 +105,26 @@ export default function DemoStage({ onNext, onRecord }: { onNext: () => void; on
     );
   }
 
-  const recordTakes = project.takes.filter((t) => t.kind === undefined);
+  const recordTakes = project.takes.filter((t) => t.kind === undefined && inLayer(layer, t));
   const clips = project.videoClips ?? [];
   const used = (from: { takeId: string; clipId?: string; whole?: boolean }) => demo?.items.some((i) => (from.clipId ? i.clipId === from.clipId : i.takeId === from.takeId && !i.clipId));
-  const trackLabel = (r: number) => `Track ${r + 1}`;
+  // A track in a layer is named after it ("Hip-hop", "Hip-hop 2"); others are numbered.
+  const trackLayer = (r: number) => layerById(project, demo?.trackLayers?.[r]);
+  const trackLabel = (r: number) => {
+    const l = trackLayer(r);
+    if (!l || !demo) return `Track ${r + 1}`;
+    const same = Array.from({ length: demo.trackCount }, (_, k) => k).filter((k) => demo.trackLayers?.[k] === l.id);
+    return same.length > 1 ? `${l.name} ${same.indexOf(r) + 1}` : l.name;
+  };
+  const setTrackLayer = (r: number, id: string | null) => change((d) => ({ ...d, trackLayers: Array.from({ length: d.trackCount }, (_, k) => (k === r ? id : d.trackLayers?.[k] ?? null)) }));
+  // The views: everything, each layer that has tracks (its own split screen), and each track (one angle).
+  const views: { view: DemoView; label: string; title: string }[] = demo ? [
+    { view: null, label: "All", title: "Every piece playing at once, split screen" },
+    ...(project.layers ?? []).filter((l) => demo.trackLayers?.includes(l.id) && (demo.trackLayers?.filter((x) => x === l.id).length ?? 0) < demo.trackCount).map((l) => ({ view: `l:${l.id}`, label: l.name, title: `Just the ${l.name} layer` })),
+    ...(demo.trackCount > 1 ? Array.from({ length: demo.trackCount }, (_, r) => ({ view: `t:${r}`, label: trackLabel(r), title: `Just this track, like one camera angle` })) : []),
+  ] : [];
+  // The same name twice (a layer with one track): keep one, the layer's.
+  const shownViews = views.filter((v, i) => views.findIndex((w) => w.label === v.label) === i);
   const loadingCount = Object.keys(player.loading).length;
 
   return (
@@ -139,20 +160,26 @@ export default function DemoStage({ onNext, onRecord }: { onNext: () => void; on
 
           {demo && demo.items.length > 0 ? (
             <>
-              <DemoPreview demo={demo} canvas={canvas} scene={scene} stretch={stretch} selectedId={selectedId} solo={solo} aspect={player.aspect} onSelect={setSelectedId} onChange={change} onTogglePlay={() => (player.playing ? player.pause() : player.play())} />
+              <DemoPreview demo={demo} canvas={canvas} scene={scene} stretch={stretch} selectedId={selectedId} solo={view !== null} aspect={player.aspect} onSelect={setSelectedId} onChange={change} onTogglePlay={() => (player.playing ? player.pause() : player.play())} />
               <div className="demo-transport">
                 <button className="play-btn" aria-label={player.playing ? "Pause (Space)" : "Play (Space)"} title={player.playing ? "Pause (Space)" : "Play (Space)"} onClick={() => (player.playing ? player.pause() : player.play())}><Icon name={player.playing ? "pause" : "play"} /></button>
                 <span className="time demo-time">{formatTime(player.time)} / {formatTime(length)}</span>
-                {demo.trackCount > 1 && (
-                  <span className="row-tight"><div className="seg" role="group" aria-label="View">
-                    <span className="seg-label">View</span>
-                    <button aria-pressed={solo === null} onClick={() => setSolo(null)}>Split</button>
-                    {Array.from({ length: demo.trackCount }, (_, r) => <button key={r} aria-pressed={solo === r} onClick={() => setSolo(r)}>{trackLabel(r)}</button>)}
-                  </div><Info>Split shows every piece playing at once. Pick a track to watch just that one, like switching camera angles. Export uses the view you pick.</Info></span>
+                {shownViews.length > 1 && (
+                  <span className="row-tight" data-tour="demo-view">
+                    {shownViews.length <= 5 ? (
+                      <div className="seg" role="group" aria-label="View">
+                        <span className="seg-label">View</span>
+                        {shownViews.map((v) => <button key={v.view ?? "all"} aria-pressed={view === v.view} title={v.title} onClick={() => setView(v.view)}>{v.label}</button>)}
+                      </div>
+                    ) : (
+                      <label className="row-tight small">View <select value={view ?? ""} onChange={(e) => setView(e.target.value || null)}>{shownViews.map((v) => <option key={v.view ?? "all"} value={v.view ?? ""}>{v.label}</option>)}</select></label>
+                    )}
+                    <Info>All shows every piece playing at once. Pick a layer to see just its choreography (its tracks side by side), or a track to watch just that one, like switching camera angles. Export starts from the view you pick.</Info>
+                  </span>
                 )}
                 {loadingCount > 0 && <span className="muted small">Downloading {loadingCount} video{loadingCount > 1 ? "s" : ""}…</span>}
                 <span className="grow" />
-                <DemoExport project={project} demo={demo} length={length} solo={solo} cut={player.cut} aspect={player.aspect} />
+                <DemoExport project={project} demo={demo} length={length} view={view} views={shownViews} cut={player.cut} aspect={player.aspect} />
               </div>
               {askGap && (
                 <div className="hint demo-gap-ask">
@@ -171,8 +198,17 @@ export default function DemoStage({ onNext, onRecord }: { onNext: () => void; on
                 cut={player.cut}
                 blocks={blocks}
                 selectedId={selectedId}
-                layerColor={() => null}
+                layerColor={(r) => trackLayer(r)?.color ?? null}
                 trackLabel={trackLabel}
+                trackMenu={(project.layers?.length ?? 0) > 0 ? (r) => (
+                  <span className="demo-tl-layer" title="Which layer this track is">
+                    <Icon name="layers" size={13} />
+                    <select value={demo.trackLayers?.[r] ?? ""} aria-label={`${trackLabel(r)}'s layer`} onChange={(e) => setTrackLayer(r, e.target.value || null)}>
+                      <option value="">No layer</option>
+                      {project.layers!.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                    </select>
+                  </span>
+                ) : undefined}
                 onSeek={player.seek}
                 onSelect={setSelectedId}
                 onChange={change}
@@ -193,6 +229,7 @@ export default function DemoStage({ onNext, onRecord }: { onNext: () => void; on
           {selected && demo ? (
             <PieceSettings item={selected} demo={demo} name={clips.find((c) => c.id === selected.clipId)?.name ?? project.takes.find((t) => t.id === selected.takeId)?.name ?? ""} onChange={(f) => changeItem(selected.id, f)} onRemove={() => removeItem(selected.id)} onSync={() => changeItem(selected.id, { synced: true, at: musicSpot(selected, demo, project.takes) })} onClose={() => setSelectedId(null)} />
           ) : null}
+          <div className="takes-layer"><LayerBar compact /></div>
           <h3 className="takes-title" data-tour="demo-library">Takes and clips</h3>
           {!recordTakes.length && <p className="muted small">Takes you record or upload in Record show up here.</p>}
           <ul className="demo-library">
@@ -201,7 +238,7 @@ export default function DemoStage({ onNext, onRecord }: { onNext: () => void; on
               return (
                 <li key={t.id}>
                   <div className="demo-lib-row">
-                    <span className="demo-lib-name">{t.name}</span>
+                    <span className="demo-lib-name">{t.name}{!layer && <> <LayerTag layer={layerById(project, t.layerId)} /></>}</span>
                     <span className="muted small">{formatTime(t.duration)}</span>
                     <button className="btn btn-sm btn-ghost" disabled={!t.duration || used({ takeId: t.id })} title="Put the whole take on the demo, where it was danced to the music" onClick={() => add({ takeId: t.id, in: 0, out: t.duration })}>{used({ takeId: t.id }) ? "Added" : <><Icon name="plus" size={13} /> Whole take</>}</button>
                   </div>

@@ -16,7 +16,7 @@ interface Options {
   project: Project;
   demo: Demo;
   length: number;
-  solo: number | null; // just this track (a single-angle version), or null for the split screen
+  only: Set<number> | null; // just these tracks (one layer, or one track for a single-angle version), or null for everything
   cut: AudioBuffer | null;
   aspect: (item: DemoItem) => number;
   onStage: (stage: "videos" | "frames" | "sound" | "finishing") => void;
@@ -24,7 +24,7 @@ interface Options {
   isCancelled: () => boolean;
 }
 
-export async function renderDemo({ project, demo, length, solo, cut, aspect, onStage, onProgress, isCancelled }: Options): Promise<Blob | null> {
+export async function renderDemo({ project, demo, length, only, cut, aspect, onStage, onProgress, isCancelled }: Options): Promise<Blob | null> {
   // Each piece gets its own video (not the preview's), so the preview isn't disturbed.
   onStage("videos");
   const blobs = new Map<string, Blob>();
@@ -62,7 +62,7 @@ export async function renderDemo({ project, demo, length, solo, cut, aspect, onS
       isCancelled,
       onProgress,
       draw: async (g, t) => {
-        const scene = sceneAt(demo, project.takes, list, t, aspect, solo);
+        const scene = sceneAt(demo, project.takes, list, t, aspect, only);
         await Promise.all(scene.map((s) => seekTo(videos.get(s.item.id), s.videoTime)));
         drawScene(g, width, height, scene, (item) => videos.get(item.id) ?? null, (item) => {
           const v = videos.get(item.id);
@@ -74,7 +74,7 @@ export async function renderDemo({ project, demo, length, solo, cut, aspect, onS
 
     // ---- the sound ----
     onStage("sound");
-    const sound = await mixSound(project, demo, length, solo, cut, blobs);
+    const sound = await mixSound(project, demo, length, only, cut, blobs);
     if (isCancelled()) return null;
     onStage("finishing");
     const { muxMp4 } = await import("./exportVideo");
@@ -102,7 +102,7 @@ function seekTo(v: HTMLVideoElement | undefined, time: number): Promise<void> {
 
 // The demo's sound: the music cut where it sits (quieter under the videos in a mix), and each piece's own sound
 // where it plays, at its volume. A single-angle version has only that track's sound.
-async function mixSound(project: Project, demo: Demo, length: number, solo: number | null, cut: AudioBuffer | null, blobs: Map<string, Blob>): Promise<AudioBuffer> {
+async function mixSound(project: Project, demo: Demo, length: number, only: Set<number> | null, cut: AudioBuffer | null, blobs: Map<string, Blob>): Promise<AudioBuffer> {
   const rate = 48000;
   const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(length * rate)), rate);
   if (cut && demo.sound !== "video") {
@@ -118,7 +118,7 @@ async function mixSound(project: Project, demo: Demo, length: number, solo: numb
     const decoder = new AudioContext({ sampleRate: rate });
     try {
       for (const item of demo.items) {
-        if (item.muted || item.volume <= 0 || (solo !== null && item.track !== solo)) continue;
+        if (item.muted || item.volume <= 0 || (only !== null && !only.has(item.track))) continue;
         if (!decoded.has(item.takeId)) {
           const blob = blobs.get(item.takeId);
           decoded.set(item.takeId, blob ? await decodeVideoAudio(blob, decoder).catch(() => null) : null);
