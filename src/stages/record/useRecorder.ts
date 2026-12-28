@@ -53,16 +53,17 @@ export function beep(high: boolean) {
   osc.stop(ctx.currentTime + 0.2);
 }
 
-type Options = { camera: MediaStream; from: number; countdown: number; withMic: boolean; withMusic?: boolean };
+// stopWithMusic: the music ending stops the recording. Off, it keeps going until Stop (for dancing on past the music).
+type Options = { camera: MediaStream; from: number; countdown: number; withMic: boolean; withMusic?: boolean; stopWithMusic?: boolean };
 
 export function useRecorder(onDone: (recording: Recording) => void | Promise<void>, onNotice: (notice: string) => void) {
   const [rec, setRec] = useState<Rec>({ kind: "idle" });
   const done = useRef(onDone);
   done.current = onDone;
-  const recorder = useRef<{ media: MediaRecorder; chunks: Blob[]; start: number; began: number; stopMic: () => void; mic: MediaStream | null; withMusic: boolean } | null>(null);
+  const recorder = useRef<{ media: MediaRecorder; chunks: Blob[]; start: number; began: number; stopMic: () => void; mic: MediaStream | null; withMusic: boolean; stopWithMusic: boolean } | null>(null);
   const timers = useRef<number[]>([]);
 
-  async function start({ camera, from, countdown, withMic, withMusic = true }: Options) {
+  async function start({ camera, from, countdown, withMic, withMusic = true, stopWithMusic = true }: Options) {
     const project = useProject.getState().project!;
     engine.pause();
     engine.setRate(project, 1);
@@ -79,7 +80,7 @@ export function useRecorder(onDone: (recording: Recording) => void | Promise<voi
       const mixed = new MediaStream([...camera.getVideoTracks(), ...music.getAudioTracks()]);
       const mime = recordingMime();
       const media = new MediaRecorder(mixed, mime ? { mimeType: mime, videoBitsPerSecond: 5_000_000 } : undefined);
-      const state = { media, chunks: [] as Blob[], start: from, began: 0, stopMic, mic, withMusic };
+      const state = { media, chunks: [] as Blob[], start: from, began: 0, stopMic, mic, withMusic, stopWithMusic };
       recorder.current = state;
       media.ondataavailable = (e) => e.data.size && state.chunks.push(e.data);
       media.onstart = () => {
@@ -135,12 +136,12 @@ export function useRecorder(onDone: (recording: Recording) => void | Promise<voi
     }
   }
 
-  // The music ending stops the recording (when the music is part of it).
+  // The music ending stops the recording (when the music is part of it, and that's wanted).
   useEffect(() => {
     if (rec.kind !== "recording") return;
     const since = rec.since;
     const unsubscribe = engine.subscribe(() => {
-      if (!engine.playing && recorder.current?.withMusic && recorder.current.media.state === "recording" && Date.now() - since > 500) stop();
+      if (!engine.playing && recorder.current?.withMusic && recorder.current.stopWithMusic && recorder.current.media.state === "recording" && Date.now() - since > 500) stop();
     });
     return () => void unsubscribe();
   }, [rec]); // eslint-disable-line react-hooks/exhaustive-deps

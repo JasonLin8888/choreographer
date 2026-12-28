@@ -1,7 +1,8 @@
 import { encodeWav, engine } from "./lib/audio/engine";
 import { fakeSignIn } from "./lib/google/auth";
 import { fake } from "./lib/google/drive";
-import { importSongs, totalSourceSeconds } from "./lib/project";
+import { importSongs, newProject, totalSourceSeconds } from "./lib/project";
+import { saveProject } from "./lib/storage";
 import { useProject } from "./lib/store";
 
 // Development only: make a test song (a kick on every beat, a high click on every count 1) and add it to the open
@@ -110,4 +111,19 @@ async function addDriveVideo(seconds = 12, from = 3, name = `Rehearsal ${fake.fi
   return fake.add(new File([file], `${name}.${file.name.split(".").pop()}`, { type: file.type }), `${name}.${file.name.split(".").pop()}`, "fake-rehearsal-folder-1", undefined, seconds);
 }
 
-(window as unknown as { __choreo: unknown }).__choreo = { addTestSong, makeTestVideo, fakeDrive, addDriveVideo, fakeFiles: fake, store: useProject, engine };
+// A fresh test dance in one go: signed in to the fake Drive, a test song on the timeline, opened on `stage`.
+// __choreo.testDance("record") → the dance's id.
+async function testDance(stage = "record", name = "Test dance") {
+  fakeDrive();
+  const project = { ...newProject(name), ownerEmail: "test@example.com" };
+  await saveProject(project);
+  location.hash = `#/p/${project.id}/music`;
+  for (let i = 0; i < 50 && useProject.getState().project?.id !== project.id; i++) await new Promise((r) => setTimeout(r, 100));
+  await addTestSong(100, 40, "Test song", true);
+  const source = useProject.getState().project!.sources[0];
+  useProject.getState().commit((p) => ({ ...p, clips: [{ id: "c_test", sourceId: source.id, track: 0, start: 0, in: 0, out: source.duration, gainDb: 0, normalize: false, muffle: false, fadeIn: 0, fadeOut: 0 }] }));
+  location.hash = `#/p/${project.id}/${stage}`;
+  return project.id;
+}
+
+(window as unknown as { __choreo: unknown }).__choreo = { testDance, addTestSong, makeTestVideo, fakeDrive, addDriveVideo, fakeFiles: fake, store: useProject, engine };

@@ -47,11 +47,12 @@ export async function videosForFinal(): Promise<DriveFile[]> {
   return (await recentVideos()).filter((f) => !known.has(f.id) && f.appKind !== "final");
 }
 
-// Add picked Drive videos to Rehearsal or the final edit (each downloads when it's first opened). Returns the new takes.
-export function addVideos(files: DriveFile[], kind: "rehearsal" | "final" = "rehearsal"): Take[] {
+// Add picked Drive videos to Record's takes, Rehearsal or the final edit (each downloads when it's first opened).
+// Returns the new takes.
+export function addVideos(files: DriveFile[], kind: "take" | "rehearsal" | "final" = "rehearsal"): Take[] {
   const added: Take[] = files.map((f) => {
     const id = uid("t_");
-    return { id, name: f.name.replace(/\.[^.]+$/, ""), folder: f.folder, fileKey: `take_${id}`, mime: f.mimeType, duration: f.duration ?? 0, start: 0, origin: "uploaded", kind, synced: "unsynced", createdAt: f.modifiedTime ? Date.parse(f.modifiedTime) : Date.now(), driveId: f.id };
+    return { id, name: f.name.replace(/\.[^.]+$/, ""), folder: f.folder, fileKey: `take_${id}`, mime: f.mimeType, duration: f.duration ?? 0, start: 0, origin: "uploaded", kind: kind === "take" ? undefined : kind, synced: "unsynced", createdAt: f.modifiedTime ? Date.parse(f.modifiedTime) : Date.now(), driveId: f.id };
   });
   if (added.length) commit((p) => ({ ...p, takes: [...p.takes, ...added] }));
   return added;

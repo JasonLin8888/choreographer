@@ -8,19 +8,31 @@ import "../notes/parts.css";
 // The notes on screen while recording or watching a take, big enough to read from across the room: the 8-count and
 // count, the lyric being sung and the next one, and the notes pinned to this 8-count and the next.
 
-export function Prompter({ project, blocks, time, draft }: { project: Project; blocks: Block[]; time: number; draft?: React.ReactNode }) {
-  const { placed } = useMemo(() => placeNotes(project, blocks), [project, blocks]);
+// takeId: watching a take, so its own notes (not pinned to the plan yet) show too. While recording, only the plan's.
+export function Prompter({ project, blocks, time, draft, takeId }: { project: Project; blocks: Block[]; time: number; draft?: React.ReactNode; takeId?: string }) {
+  const { placed } = useMemo(() => placeNotes(project, blocks, takeId ? { takeId } : "none"), [project, blocks, takeId]);
   const ripples = useMemo(() => placeRipples(project, blocks).placed, [project, blocks]);
   const [me] = useMyDancer();
   const block = blockAt(blocks, time);
   if (!block) return null;
+  const musicEnd = blocks[blocks.length - 1].end;
+  if (time > musicEnd + 0.05) {
+    // The recording kept going after the music ended.
+    return (
+      <aside className="prompter" aria-live="off">
+        <div className="prompter-where"><span className="prompter-block">After the music</span><span className="prompter-count">+{Math.floor(time - musicEnd)}s</span></div>
+        {draft}
+      </aside>
+    );
+  }
   const index = blocks.indexOf(block);
   const next = blocks[index + 1];
   const beat = block.beats.reduce((found, b) => (b.time <= time + 0.03 ? b : found), block.beats[0]);
   const lines = blocks.flatMap((b) => b.lines);
   const line = lineAt(lines, time);
   const nextLine = lines.find((l) => l.time > time + 0.05 && l.text);
-  const notesFor = (b: Block | undefined) => (b ? placed.filter((p) => p.blockKey === b.key && !p.repeat) : []);
+  // A note on a stretch of the music shows from its start to its end (marked "…" after its first 8-count).
+  const notesFor = (b: Block | undefined) => (b ? placed.filter((p) => !p.repeat && (p.blockKey === b.key || (p.end !== undefined && p.time < b.start && p.end > b.start + 0.05))) : []);
   const now = notesFor(block);
   const upcoming = notesFor(next);
   const n = project.countsPerPhrase;
@@ -31,7 +43,7 @@ export function Prompter({ project, blocks, time, draft }: { project: Project; b
     const mine = me && part ? (partHas(part, me, project) ? " is-mine" : " not-mine") : "";
     return (
       <li key={`${note.id}:${time}`} className={`prompter-note note-${note.on}${soon ? " soon" : ""}${part ? " has-part" : ""}${mine}`} style={part ? ({ "--part": partColor(part, project) } as React.CSSProperties) : undefined}>
-        <span className="prompter-note-where">{note.on === "lyric" ? "♪" : `${blockAt(blocks, time) === block ? "" : "next "}`}{note.on === "count" ? countOf(blocks, time) : ""}</span>
+        <span className="prompter-note-where">{time < (soon ? next?.start ?? 0 : block.start) - 0.05 ? "…" : <>{note.on === "lyric" ? "♪" : `${blockAt(blocks, time) === block ? "" : "next "}`}{note.on === "count" ? countOf(blocks, time) : ""}</>}</span>
         {part && <span className="prompter-part">{partLabel(part, project)}:</span>}
         {note.text}
       </li>

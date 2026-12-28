@@ -1,2 +1,11 @@
 /* A control and its ⓘ, kept together when the controls wrap. */
 .record-stage .row-tight { display: inline-flex; align-items: center; gap: 2px; }
+
+/* A take's notes, under it in the takes list */
+.take-notes-title { margin: 4px 0 2px; font-size: 12px; font-weight: 600; }
+.take-notes { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.take-note { padding: 6px 8px; border: 1px dashed var(--line-2); border-radius: 6px; }
+.take-note.is-pinned { border-style: solid; border-color: var(--accent); }
+.take-note-where { font-size: 11px; color: var(--muted); text-align: left; }
+.take-note-text { margin: 2px 0 4px; font-size: 13px; white-space: pre-wrap; }
+.take-note-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }

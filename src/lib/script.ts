@@ -120,26 +120,42 @@ export function lineAt(lines: ScriptLine[], time: number) {
   return lines.find((line) => time >= line.time - 1e-3 && time < line.end);
 }
 
-// Where each note shows up: under a block, at a time. Notes whose moment isn't in the cut anymore are kept aside.
+// Where each note shows up: under a block, at a time (and to a time, for a note that covers a stretch). Notes whose
+// moment isn't in the cut anymore are kept aside.
 export interface PlacedNote {
   note: Note;
   time: number;
+  end?: number; // a range note: where it ends on the timeline
   blockKey: string;
   lineKey?: string;
   repeat: boolean; // a second (or later) appearance of the same moment
 }
 
-export function placeNotes(project: Project, blocks: Block[]) {
+// Which take notes (notes on a take that aren't pinned to the plan yet) to place: none (the plan only), every take's,
+// or one take's (watching it).
+export type TakeNotes = "none" | "all" | { takeId: string };
+
+export const inPlan = (note: Note) => !note.takeOnly && note.takeTime === undefined;
+export function showsNote(note: Note, takeNotes: TakeNotes) {
+  if (note.takeTime !== undefined) return false; // after the music: no count to place it on
+  if (!note.takeOnly) return true;
+  return takeNotes === "all" || (typeof takeNotes === "object" && note.takeId === takeNotes.takeId);
+}
+
+export function placeNotes(project: Project, blocks: Block[], takeNotes: TakeNotes = "none") {
   const placed: PlacedNote[] = [];
   const outside: Note[] = [];
   for (const note of project.notes) {
+    if (!showsNote(note, takeNotes)) continue;
     const times = occurrences(project, note.sourceId, note.songTime);
     if (!times.length) outside.push(note);
+    const ends = note.endSongTime !== undefined ? occurrences(project, note.sourceId, note.endSongTime) : [];
     times.forEach((time, i) => {
       const block = note.on === "lyric" ? lyricBlockAt(blocks, time) : blockAt(blocks, time);
       if (!block) return;
       const line = note.on === "lyric" ? block.lines.filter((l) => l.time <= time + 0.05).pop() : undefined;
-      placed.push({ note, time, blockKey: block.key, lineKey: line?.key, repeat: i > 0 });
+      const end = ends.find((e) => e > time);
+      placed.push({ note, time, end, blockKey: block.key, lineKey: line?.key, repeat: i > 0 });
     });
   }
   placed.sort((a, b) => a.time - b.time || a.note.createdAt - b.note.createdAt);

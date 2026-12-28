@@ -76,6 +76,13 @@ export interface Note {
   createdAt: number;
   updatedAt: number;
   takeId?: string; // written while watching this video
+  // A note written on a take stays on that take (shown with it, and in Notes under "Take notes") until it's pinned to
+  // the plan, which shows it in Notes and on the recording prompter. Notes made elsewhere are always in the plan.
+  takeOnly?: boolean;
+  endSongTime?: number; // a note that covers a stretch of the music: where it ends (same song as songTime)
+  // A note on footage after the music ended (the recording kept going): the take's own seconds. It has no count, so it
+  // stays on its take.
+  takeTime?: number;
   suggestedBy?: string; // a suggestion from an assistant choreographer (their email), waiting for the owner to approve
   part?: Part; // who does it: missing (or empty) means everyone
   ai?: boolean; // an idea from Groovy's assistant choreographer (author "Groovy (AI)"), added by the choreographer

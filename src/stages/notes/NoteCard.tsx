@@ -86,16 +86,19 @@ interface CardProps {
   cast?: Pick<Project, "dancers" | "groups">; // to choose who the note is for (its part), when there are dancers
   tags?: Dancer[]; // who can be tagged (@Name, @Group, @everyone), to show tags in the text
   onApprove?: () => void; // a suggestion, for an editor: approve it (turning it down deletes it)
+  onFrom?: () => void; // a note written on a take: open that take at the moment
+  until?: string; // a note on a stretch of the music: where it ends
+  onPin?: () => void; // a note written on a take: pin it to the plan, or keep it on the take only
 }
 
-export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, onEdit, onDelete, onSave, onCancel, canChange, onApprove, tags = [], cast }: CardProps) {
+export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, onEdit, onDelete, onSave, onCancel, canChange, onApprove, onFrom, until, onPin, tags = [], cast }: CardProps) {
   const [part, setPart] = useState<Part | null>(null);
   useEffect(() => { if (editing) setPart(cast ? partOf(note, cast) : null); }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
   const suggestion = Boolean(note.suggestedBy);
   const edit = useSync((s) => lastEditOf(s.history, note.id));
   const editedByOther = edit && edit.by.name !== note.author;
   return (
-    <article className={`note-card note-${note.on}${active ? " is-now" : ""}${repeat ? " is-repeat" : ""}${suggestion ? " is-suggestion" : ""}`} onClick={() => !editing && onSeek()}>
+    <article className={`note-card note-${note.on}${active ? " is-now" : ""}${repeat ? " is-repeat" : ""}${suggestion ? " is-suggestion" : ""}${note.takeOnly ? " is-take-only" : ""}`} onClick={() => !editing && onSeek()}>
       <header className="note-head">
         <Avatar name={note.author} />
         <div className="note-who">
@@ -104,12 +107,13 @@ export function NoteCard({ note, anchor, repeat, from, active, editing, onSeek, 
         </div>
         {!editing && canChange && (
           <div className="note-actions">
+            {onPin && <button className={`icon-btn${note.takeOnly ? "" : " is-on"}`} title={note.takeOnly ? "Pin to the plan (shows while recording too)" : "Unpin: keep it on its take only"} aria-label={note.takeOnly ? "Pin to the plan" : "Unpin"} aria-pressed={!note.takeOnly} onClick={(e) => { e.stopPropagation(); onPin(); }}><Icon name="pin" size={15} /></button>}
             <button className="icon-btn" title="Edit" aria-label="Edit note" onClick={(e) => { e.stopPropagation(); onEdit(); }}><Icon name="pencil" size={15} /></button>
             <button className="icon-btn" title="Delete" aria-label="Delete note" onClick={(e) => { e.stopPropagation(); onDelete(); }}><Icon name="trash" size={15} /></button>
           </div>
         )}
       </header>
-      <p className="note-anchor">{suggestion && <span className="note-tag suggestion-tag">suggestion</span>}{anchor}{repeat && <span className="note-tag">repeat</span>}{from && <span className="note-tag">from {from}</span>}</p>
+      <p className="note-anchor">{suggestion && <span className="note-tag suggestion-tag">suggestion</span>}{anchor}{until && <> → {until}</>}{repeat && <span className="note-tag">repeat</span>}{from && (onFrom ? <button className="note-tag note-tag-link" title="Watch that moment in Record" onClick={(e) => { e.stopPropagation(); onFrom(); }}>from {from}</button> : <span className="note-tag">from {from}</span>)}{note.takeOnly && <span className="note-tag">not pinned</span>}</p>
       {editing && cast && note.on === "count" && <PartPicker cast={cast} value={part} onChange={setPart} />}
       {editing ? <NoteEditor initial={note.text} placeholder="Edit the note (type @Name to tag a dancer, a group, or @everyone)" onSave={(text) => onSave(text, cast && note.on === "count" ? part : undefined)} onCancel={onCancel} /> : <p className="note-text"><TaggedText text={note.text} dancers={tags} /></p>}
       {!editing && <NoteReplies id={note.id} replies={note.replies} />}

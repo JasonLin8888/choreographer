@@ -1,5 +1,5 @@
 import { beatLength, countNumber } from "./counts";
-import { blockAt, occurrences, type Block } from "./script";
+import { blockAt, inPlan, occurrences, type Block } from "./script";
 import type { Dancer, Group, Note, Part, Project, Ripple } from "./types";
 
 // Parts: several pieces of choreography in the same 8-count. A note can be for everyone (no part), a group, or chosen
@@ -199,7 +199,7 @@ export interface PartSpan {
 export function partSpans(project: Project, blocks: Block[]): PartSpan[] {
   const spans: (PartSpan & { key: string })[] = [];
   for (const note of project.notes) {
-    if (note.on !== "count") continue;
+    if (note.on !== "count" || !inPlan(note)) continue;
     const part = partOf(note, project);
     if (!part) continue;
     for (const time of occurrences(project, note.sourceId, note.songTime)) {

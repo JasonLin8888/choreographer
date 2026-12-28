@@ -6,7 +6,8 @@ import { authorFor, getAuthor, setAuthor } from "../lib/author";
 import { activeClipAt, countAt, timelineDuration } from "../lib/counts";
 import { bestMatch, karaokeParts, lyricsFromResult, searchLrclib, searchPhrase, singingTime, syllableSeconds } from "../lib/lyrics";
 import { needsDictionary, romanizeLines } from "../lib/romanize";
-import { blockAt, blockLabel, buildScript, lineAt, lyricBlockAt, placeNotes, songMomentAt, type Block, type PlacedNote, type ScriptLine } from "../lib/script";
+import { useJump } from "../lib/jump";
+import { blockAt, blockLabel, buildScript, lineAt, lyricBlockAt, momentLabel, placeNotes, songMomentAt, type Block, type PlacedNote, type ScriptLine } from "../lib/script";
 import { useProject } from "../lib/store";
 import { canEdit } from "../lib/cloud";
 import { useGoogle } from "../lib/google/auth";
@@ -176,6 +177,7 @@ interface Powers {
 }
 
 interface RowProps {
+  blocks: Block[];
   powers: Powers;
   tags: Dancer[];
   project: Project;
@@ -211,9 +213,11 @@ interface RowActions {
   removeRipple: (id: string) => void;
   remove: (id: string) => void;
   approve: (id: string) => void;
+  pin: (id: string) => void;
+  openTake: (note: Note, time: number) => void;
 }
 
-const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow, nowTime, notes, draft, editingId, author, showSong, actions, karaoke, editingLine, view, extras, tourLine, ripples, me, tourRipple, moment }: RowProps) {
+const ScriptRow = memo(function ScriptRow({ blocks, powers, tags, project, block, isNow, nowTime, notes, draft, editingId, author, showSong, actions, karaoke, editingLine, view, extras, tourLine, ripples, me, tourRipple, moment }: RowProps) {
   const n = project.countsPerPhrase;
   const nowBeat = nowTime === null ? -1 : block.beats.reduce((found, beat, i) => (beat.time <= nowTime + 0.03 ? i : found), -1);
   const source = project.sources.find((s) => s.id === block.clip.sourceId);
@@ -234,6 +238,9 @@ const ScriptRow = memo(function ScriptRow({ powers, tags, project, block, isNow,
       anchor={anchorText(project, block, p.note.on, p.note.sourceId, p.note.songTime, block.lines.find((l) => l.key === p.lineKey))}
       repeat={p.repeat}
       from={p.note.takeId ? project.takes.find((t) => t.id === p.note.takeId)?.name : undefined}
+      onFrom={p.note.takeId && project.takes.some((t) => t.id === p.note.takeId) ? () => actions.openTake(p.note, p.time) : undefined}
+      onPin={p.note.takeId && powers.edit ? () => actions.pin(p.note.id) : undefined}
+      until={p.end !== undefined ? momentLabel(blocks, project.countsPerPhrase, p.end) : undefined}
       active={nowTime !== null && Math.abs(nowTime - p.time) < 0.6}
       editing={editingId === p.note.id}
       onSeek={() => actions.seek(p.time)}
@@ -388,6 +395,11 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
   const tags = useMemo(() => taggables(project), [project.dancers, project.groups]); // eslint-disable-line react-hooks/exhaustive-deps
   const [myDancer] = useMyDancer();
   const [aboutMe, setAboutMe] = useState(role === "dancer");
+  // Notes written on takes and not pinned yet are hidden unless asked for.
+  const [withTakeNotes, setWithTakeNotes] = useState(false);
+  const onNextRef = useRef(onNext);
+  onNextRef.current = onNext;
+  const takeNoteCount = project.notes.filter((n) => n.takeOnly && n.takeTime === undefined).length;
   const onlyMine = aboutMe && myDancer;
   // Suggested notes show in place too, marked as suggestions.
   const { placed, outside } = useMemo(() => {
@@ -396,8 +408,8 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
       const part = partOf(n, project);
       return part ? partHas(part, onlyMine, project) : isAbout(taggedIds(n.text, tags), onlyMine, project.groups);
     });
-    return placeNotes(notes === project.notes ? project : { ...project, notes }, blocks);
-  }, [project, blocks, onlyMine, tags]);
+    return placeNotes(notes === project.notes ? project : { ...project, notes }, blocks, withTakeNotes ? "all" : "none");
+  }, [project, blocks, onlyMine, tags, withTakeNotes]);
   const ripplesPlaced = useMemo(() => {
     const all = placeRipples(project, blocks);
     return onlyMine ? { placed: all.placed.filter((r) => r.ripple.dancerIds.includes(onlyMine)), outside: all.outside } : all;
@@ -561,6 +573,14 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
       const { suggestedBy: _s, ...note } = found;
       return { ...p, notes: [...p.notes, { ...note, updatedAt: Date.now() }], suggestions: p.suggestions!.filter((n) => n.id !== id) };
     }),
+    pin: (id) => commit((p) => ({ ...p, notes: p.notes.map((n) => (n.id === id ? { ...n, takeOnly: n.takeOnly ? undefined : true, updatedAt: Date.now() } : n)) })),
+    // "from Take 3": open Record on that take, at the moment the note was written.
+    openTake: (note, time) => {
+      const take = useProject.getState().project?.takes.find((t) => t.id === note.takeId);
+      if (!take) return;
+      useJump.getState().set({ takeId: take.id, time: Math.max(0, time - take.start) });
+      onNextRef.current();
+    },
   }), [seek, addNote, commit]);
 
   // Keys: space plays, N adds a note on the count at the playhead, L on the lyric being sung.
@@ -652,6 +672,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
           <button className="btn btn-sm" data-tour="notes-add" onClick={() => addNote("count", engine.position())} title={`${powers.suggest ? "Suggest" : "Add"} a note on the count at the playhead (N)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on count" : "Note on count"} <kbd>N</kbd></button>
           <button className="btn btn-sm" onClick={addLyricNote} title={`${powers.suggest ? "Suggest" : "Add"} a note on the lyric being sung (L)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on lyric" : "Note on lyric"} <kbd>L</kbd></button>
         </>}
+        {takeNoteCount > 0 && <span className="row-tight"><button className={`toggle${withTakeNotes ? " toggle-on" : ""}`} aria-pressed={withTakeNotes} onClick={() => setWithTakeNotes(!withTakeNotes)}>Take notes <span className="muted small">{takeNoteCount}</span></button><Info>Notes you wrote while watching takes that aren't pinned to the plan yet. Turn this on to see them here; pin one (the pin on its card) to keep it in the plan and on the prompter while recording.</Info></span>}
         {myDancer && (
           <button className={`toggle${aboutMe ? " toggle-on" : ""}`} aria-pressed={aboutMe} onClick={() => setAboutMe(!aboutMe)} title="Show only the notes that tag you, your group, or everyone">About me</button>
         )}
@@ -709,6 +730,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
           {blocks.map((block, i) => (
             <ScriptRow
               key={block.key}
+              blocks={blocks}
               powers={powers}
               tags={tags}
               project={project}

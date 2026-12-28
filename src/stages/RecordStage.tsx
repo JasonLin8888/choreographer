@@ -5,7 +5,11 @@ import { engine } from "../lib/audio/engine";
 import { authorFor } from "../lib/author";
 import { timelineDuration } from "../lib/counts";
 import { buildScript, lineAt, momentLabel, songMomentAt } from "../lib/script";
-import { saveFolderName, saveVideoToDrive } from "../lib/driveSync";
+import { addVideos, saveFolderName, saveVideoToDrive, videosForFinal } from "../lib/driveSync";
+import type { DriveFile } from "../lib/google/drive";
+import { DrivePicker } from "./rehearsal/DrivePicker";
+import { useJump } from "../lib/jump";
+import { TakeNotes } from "./record/TakeNotes";
 import { useGoogle } from "../lib/google/auth";
 import { getMedia } from "../lib/media";
 import { deleteFile, saveFile } from "../lib/storage";
@@ -22,6 +26,7 @@ import { Info } from "../components/Info";
 import { AskGroovy, WHAT_IT_SEES } from "../components/AskGroovy";
 import { captureFrames, poseMeasures } from "../lib/assistant";
 
+const STOP_KEY = "groovy-stop-with-music";
 const RECORD_PROMPTS = ["What could make this 8-count stronger?", "Am I too high here? Ideas for levels or floorwork", "More intricate hands", "Bigger or sharper dynamics?"];
 import "./record/record.css";
 
@@ -40,6 +45,12 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
   const [fromStart, setFromStart] = useState(false);
   const [withMic, setWithMic] = useState(false);
   const [mirror, setMirror] = useState(true);
+  // Off by default: the recording keeps going after the music ends, until Stop, so dancing on isn't lost.
+  const [stopWithMusic, setStopWithMusicState] = useState(() => localStorage.getItem(STOP_KEY) === "on");
+  const setStopWithMusic = (on: boolean) => {
+    localStorage.setItem(STOP_KEY, on ? "on" : "off");
+    setStopWithMusicState(on);
+  };
   const [notice, setNotice] = useState<string | null>(null);
   const latest = useRef(project);
   latest.current = project;
@@ -92,13 +103,45 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
   const { rec, start: startRecorder, stop: stopRecording } = useRecorder(saveRecording, setNotice);
   function startRecording() {
     if (!camera) return;
-    return startRecorder({ camera, from: fromStart || position >= duration - 0.5 ? 0 : position, countdown, withMic });
+    return startRecorder({ camera, from: fromStart || position >= duration - 0.5 ? 0 : position, countdown, withMic, stopWithMusic });
   }
 
   // ---- uploading and lining up ----
   const fileInput = useRef<HTMLInputElement>(null);
 
   const { syncing, lineUp } = useLineUp(setNotice);
+
+  // Takes filmed on a phone and put in Drive: picked here, downloaded, then lined up with the music by their sound.
+  const [driveFiles, setDriveFiles] = useState<DriveFile[] | null>(null);
+  const [checking, setChecking] = useState(false);
+  async function pickFromDrive() {
+    setChecking(true);
+    try {
+      setDriveFiles(await videosForFinal());
+    } catch (e) {
+      setNotice(`Couldn't check Drive: ${e instanceof Error ? e.message : e}`);
+    } finally {
+      setChecking(false);
+    }
+  }
+  async function takeDriveVideos(files: DriveFile[]) {
+    setDriveFiles(null);
+    const added = addVideos(files, "take");
+    if (!added.length) return;
+    setTakeId(added[added.length - 1].id);
+    setMode("watch");
+    for (const t of added) {
+      try {
+        const blob = await getMedia(t);
+        if (!blob) continue;
+        const length = t.duration || (await videoDuration(blob));
+        if (!t.duration) commit((p) => ({ ...p, takes: p.takes.map((x) => (x.id === t.id ? { ...x, duration: length } : x)) }));
+        await lineUp({ ...t, duration: length }, blob);
+      } catch (e) {
+        setNotice(`Couldn't download ${t.name} from Drive: ${e instanceof Error ? e.message : e}`);
+      }
+    }
+  }
 
   async function upload(files: FileList | null) {
     for (const file of Array.from(files ?? [])) {
@@ -121,7 +164,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
   const [videoTime, setVideoTime] = useState(0);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const [draft, setDraft] = useState<{ on: Note["on"]; sourceId: string; songTime: number } | null>(null);
+  const [draft, setDraft] = useState<{ on: Note["on"]; sourceId: string; songTime: number; takeTime?: number } | null>(null);
 
   useEffect(() => {
     if (mode !== "watch" || !take) return;
@@ -151,6 +194,29 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
     return () => cancelAnimationFrame(frame);
   }, [videoPlaying]);
 
+  // Opened from a pinned note in Notes: show its take at the moment it was written.
+  const jump = useJump((s) => s.jump);
+  const pendingSeek = useRef<number | null>(null);
+  useEffect(() => {
+    if (!jump || !project.takes.some((t) => t.id === jump.takeId)) return;
+    setTakeId(jump.takeId);
+    setMode("watch");
+    pendingSeek.current = jump.time;
+    useJump.getState().set(null);
+  }, [jump]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const v = video.current;
+    if (!v || pendingSeek.current === null) return;
+    const at = pendingSeek.current;
+    const go = () => {
+      v.currentTime = at;
+      setVideoTime(at);
+      pendingSeek.current = null;
+    };
+    if (v.readyState >= 1) go();
+    else v.addEventListener("loadedmetadata", go, { once: true });
+  }, [url]);
+
   useEffect(() => {
     if (!video.current) return;
     video.current.playbackRate = speed;
@@ -161,7 +227,13 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
 
   function addNote(on: Note["on"]) {
     if (!take) return;
-    let time = take.start + (video.current?.currentTime ?? videoTime);
+    const at = video.current?.currentTime ?? videoTime;
+    if (take.start + at > duration + 0.05) {
+      // After the music (the recording kept going): the note is pinned to the video itself.
+      video.current?.pause();
+      return setDraft({ on: "count", sourceId: "", songTime: 0, takeTime: at });
+    }
+    let time = take.start + at;
     if (on === "lyric") {
       const line = lineAt(blocks.flatMap((b) => b.lines), time);
       if (line) time = line.time;
@@ -176,7 +248,8 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
   function saveDraft(text: string) {
     if (!draft || !take) return;
     const now = Date.now();
-    commit((p) => ({ ...p, notes: [...p.notes, { id: uid("n_"), ...draft, text, author: authorFor(Boolean(useProject.getState().project?.share)), createdAt: now, updatedAt: now, takeId: take.id }] }));
+    // A take's notes stay on it until pinned to the plan (in the takes list).
+    commit((p) => ({ ...p, notes: [...p.notes, { id: uid("n_"), ...draft, text, author: authorFor(Boolean(useProject.getState().project?.share)), createdAt: now, updatedAt: now, takeId: take.id, takeOnly: true }] }));
     setDraft(null);
   }
 
@@ -257,9 +330,10 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
               project={project}
               blocks={blocks}
               time={prompterTime}
+              takeId={mode === "watch" ? take?.id : undefined}
               draft={draft && (
                 <div className="prompter-draft">
-                  <span className="muted small">{draft.on === "lyric" ? "Note on this lyric" : `Note on ${momentLabel(blocks, project.countsPerPhrase, watchTime)}`}</span>
+                  <span className="muted small">{draft.takeTime !== undefined ? "Note after the music" : draft.on === "lyric" ? "Note on this lyric" : `Note on ${momentLabel(blocks, project.countsPerPhrase, watchTime)}`}</span>
                   <NoteEditor placeholder="What to fix or try here" onSave={saveDraft} onCancel={() => setDraft(null)} />
                 </div>
               )}
@@ -283,7 +357,8 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                 </div><Info>Record just the part you're working on, from where the playhead is (set it in Notes or the music cut), or the whole dance from the top.</Info></span>
                 <span className="row-tight" data-tour="record-mic"><button className={`toggle${withMic ? " toggle-on" : ""}`} aria-pressed={withMic} disabled={busy} onClick={() => setWithMic(!withMic)} title="Also record your voice, e.g. counting out loud">Microphone</button><Info>Off: the take has only the clean music from the app. On: your voice is mixed in too, for counting out loud or talking through the moves.</Info></span>
                 <button className={`toggle${mirror ? " toggle-on" : ""}`} aria-pressed={mirror} title="Mirror the picture (M)" onClick={() => setMirror(!mirror)}>Mirror <kbd>M</kbd></button>
-                {rec.kind === "recording" && <span className="muted small">Recording… the music stops the take when it ends, or press Stop.</span>}
+                <span className="row-tight" data-tour="record-stop"><button className={`toggle${stopWithMusic ? " toggle-on" : ""}`} aria-pressed={stopWithMusic} disabled={busy} onClick={() => setStopWithMusic(!stopWithMusic)}>Stop with the music</button><Info>On: the recording stops when the music ends. Off: it keeps going until you press Stop, so if you keep dancing on a burst of inspiration, it's still filmed. You can add notes and clips on that part too.</Info></span>
+                {rec.kind === "recording" && <span className="muted small">{stopWithMusic ? "Recording… the music stops the take when it ends, or press Stop." : "Recording… it keeps going after the music ends until you press Stop."}</span>}
                 <span className="grow" />
                 <KeysHint keys={[{ keys: ["Space"], what: "Start or stop recording" }, { keys: ["M"], what: "Mirror" }]} />
               </>
@@ -340,6 +415,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
           <div className="takes-actions">
             <button className={`btn btn-sm${mode === "camera" ? " btn-primary" : ""}`} data-tour={mode === "watch" ? "record-new" : undefined} disabled={busy} onClick={() => { setMode("camera"); setDraft(null); }}><span className="record-icon small" /> New recording</button>
             <span className="row-tight" data-tour="record-upload"><button className="btn btn-sm" disabled={busy} onClick={() => fileInput.current?.click()}><Icon name="cloud" size={15} /> Upload video</button><Info side="left">Filmed on your phone? Upload it and Groovy lines it up with the music by matching the sound, so the counts and notes show at the right moment.</Info></span>
+            {signedIn && <button className="btn btn-sm" disabled={busy || checking} onClick={() => void pickFromDrive()}><Icon name="drive" size={15} /> {checking ? "Checking…" : "From Drive"}</button>}
             <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
           </div>
           <h3 className="takes-title" data-tour="record-takes">Takes <span className="muted small">{takes.length}</span></h3>
@@ -370,6 +446,8 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                   )}
                   {t.id === takeId && mode === "watch" && (
                     <div className="take-details" onClick={(e) => e.stopPropagation()}>
+                      <h4 className="take-notes-title">Notes <span className="muted small">{project.notes.filter((n) => n.takeId === t.id && !n.takeOnly && n.takeTime === undefined).length} pinned</span></h4>
+                      <TakeNotes project={project} take={t} blocks={blocks} now={videoTime} onNotice={setNotice} onSeek={(at) => { if (video.current) video.current.currentTime = at; setVideoTime(at); }} />
                       <p className="muted small">Lined up wrong? <Info side="left">If the counts on screen are ahead of or behind the dancing, nudge the video a count or a tenth of a second until a count 1 lands on the move.</Info></p>
                       <LineUpControls take={t} blocks={blocks} syncing={syncing === t.id} onLineUp={() => void lineUp(t)} />
                       <div className="row">
@@ -391,6 +469,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
         </aside>
       </div>
 
+      {driveFiles && <DrivePicker where="Record" folderName={project.drive ? project.drive.folderName : "Your Google Drive (newest first)"} files={driveFiles} onAdd={(files) => void takeDriveVideos(files)} onClose={() => setDriveFiles(null)} />}
       <footer className="cut-footer record-footer">
         <span className="muted small">{mode === "camera" ? "The music plays from the computer and is recorded straight into the video." : take ? `Watching ${take.name}: ${momentLabel(blocks, project.countsPerPhrase, clamp(watchTime, 0, duration))}` : ""}</span>
         <button className="btn btn-primary" onClick={onNext}>Blocking <Icon name="arrow" /></button>

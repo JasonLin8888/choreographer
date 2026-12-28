@@ -976,3 +976,9 @@ kbd { padding: 1px 5px; border: 1px solid var(--line-2); border-radius: 4px; fon
 .sound-details summary { cursor: pointer; color: var(--muted, #888); }
 .sound-details ul { margin: 6px 0; padding-left: 18px; word-break: break-word; }
 .sound-details li { margin: 2px 0; }
+
+/* Notes written on takes: not pinned to the plan yet (dashed), and the link back to their take */
+.note-card.is-take-only { border-style: dashed; opacity: 0.85; }
+.note-tag-link { border: 0; cursor: pointer; font-family: inherit; }
+.note-tag-link:hover { color: var(--accent); }
+.icon-btn.is-on { color: var(--accent); }
