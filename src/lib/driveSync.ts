@@ -25,7 +25,7 @@ export function unlinkFolder() {
 
 // Final exports ("final"), final recordings uploaded in the final edit ("recording") and takes from Record ("take")
 // aren't rehearsal videos.
-export const isVideoFromRehearsal = (f: DriveFile) => f.appKind !== "final" && f.appKind !== "recording" && f.appKind !== "take";
+export const isVideoFromRehearsal = (f: DriveFile) => f.appKind !== "final" && f.appKind !== "recording" && f.appKind !== "take" && f.appKind !== "demo";
 
 // The linked folder's videos (and its subfolders') that aren't in the dance yet, newest first, to pick from. Videos
 // taken out of the app ("Remove") aren't offered, nor final exports; Rehearsal also leaves out final recordings.
@@ -35,7 +35,7 @@ export async function newVideos(forFinal = false): Promise<DriveFile[]> {
   const files = await listFolder(link.folderId, "video");
   const p = project();
   const known = new Set([...p.takes.map((t) => t.driveId), ...(p.drive?.hidden ?? [])]);
-  return files.filter((f) => !known.has(f.id) && (forFinal ? f.appKind !== "final" : isVideoFromRehearsal(f))).sort((a, b) => Date.parse(b.modifiedTime ?? "0") - Date.parse(a.modifiedTime ?? "0"));
+  return files.filter((f) => !known.has(f.id) && (forFinal ? f.appKind !== "final" && f.appKind !== "demo" : isVideoFromRehearsal(f))).sort((a, b) => Date.parse(b.modifiedTime ?? "0") - Date.parse(a.modifiedTime ?? "0"));
 }
 
 // Videos to pick the final recording from: the linked folder's, or with no folder linked, the newest videos anywhere in
@@ -44,7 +44,7 @@ export async function videosForFinal(): Promise<DriveFile[]> {
   if (project().drive) return newVideos(true);
   const p = project();
   const known = new Set(p.takes.map((t) => t.driveId));
-  return (await recentVideos()).filter((f) => !known.has(f.id) && f.appKind !== "final");
+  return (await recentVideos()).filter((f) => !known.has(f.id) && f.appKind !== "final" && f.appKind !== "demo");
 }
 
 // Add picked Drive videos to Record's takes, Rehearsal or the final edit (each downloads when it's first opened).
@@ -82,8 +82,8 @@ export const saveFolderName = (kind?: SaveKind) => {
 };
 
 // What the app saves, and the subfolder of the Groovy folder each goes in: one per page.
-export type SaveKind = "song" | "cut" | "take" | "rehearsal" | "recording" | "final";
-const SUBFOLDER: Record<SaveKind, string> = { song: "Music", cut: "Music cut", take: "Record", rehearsal: "Rehearsal", recording: "Final edit", final: "Final edit" };
+export type SaveKind = "song" | "cut" | "take" | "rehearsal" | "recording" | "final" | "demo";
+const SUBFOLDER: Record<SaveKind, string> = { song: "Music", cut: "Music cut", take: "Record", rehearsal: "Rehearsal", recording: "Final edit", final: "Final edit", demo: "Demo" };
 
 // Subfolders found or made this visit, so two uploads at once don't make the same folder twice.
 const subfolders = new Map<string, Promise<string>>();

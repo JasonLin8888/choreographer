@@ -140,3 +140,19 @@ export async function exportMp4({ video, segments, look, sound, height, overlay,
     await release();
   }
 }
+
+// An H.264 stream (Annex B, made by the browser's encoder) and a sound, put together as an MP4. The picture is copied
+// as is; only the sound is encoded (AAC).
+export async function muxMp4(h264: Uint8Array, fps: number, sound: AudioBuffer): Promise<Blob> {
+  const f = await ffmpeg();
+  try {
+    await f.writeFile("mux.h264", h264);
+    await f.writeFile("mux.wav", new Uint8Array(await encodeWav(sound).arrayBuffer()));
+    const code = await f.exec(["-f", "h264", "-framerate", String(fps), "-i", "mux.h264", "-i", "mux.wav", "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", "mux.mp4"]);
+    if (code !== 0) throw new Error("ffmpeg couldn't put the video together");
+    const data = await f.readFile("mux.mp4");
+    return new Blob([data as Uint8Array<ArrayBuffer>], { type: "video/mp4" });
+  } finally {
+    for (const name of ["mux.h264", "mux.wav", "mux.mp4"]) await f.deleteFile(name).catch(() => {});
+  }
+}

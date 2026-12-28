@@ -4,7 +4,7 @@ import { create } from "zustand";
 // tour starts by itself the first time the page is opened (unless the tutorial was closed with the ×), and the ? button
 // in the header plays it again or restarts the whole tutorial. Remembered in this browser, not with the dance.
 
-export type TourId = "home" | "music" | "cut" | "notes" | "record" | "blocking" | "rehearsal" | "final";
+export type TourId = "home" | "music" | "cut" | "notes" | "record" | "demo" | "blocking" | "rehearsal" | "final";
 
 export interface TourStep {
   // What the pop-up points at: a CSS selector, usually [data-tour="…"]. A step whose target isn't on screen is skipped,

@@ -10,6 +10,7 @@ import type { DriveFile } from "../lib/google/drive";
 import { DrivePicker } from "./rehearsal/DrivePicker";
 import { useJump } from "../lib/jump";
 import { TakeNotes } from "./record/TakeNotes";
+import { addToDemo, TakeClips } from "./record/TakeClips";
 import { useGoogle } from "../lib/google/auth";
 import { getMedia } from "../lib/media";
 import { deleteFile, saveFile } from "../lib/storage";
@@ -225,6 +226,22 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
 
   const watchTime = take ? take.start + videoTime : position;
 
+  // Clips: the best parts of a take, marked with In (I) and Out (O) while watching.
+  const [marks, setMarks] = useState<{ in: number | null; out: number | null }>({ in: null, out: null });
+  useEffect(() => setMarks({ in: null, out: null }), [take?.id]);
+  const markIn = () => setMarks((m) => ({ in: video.current?.currentTime ?? videoTime, out: m.out !== null && m.out > (video.current?.currentTime ?? videoTime) ? m.out : null }));
+  const markOut = () => setMarks((m) => ({ in: m.in !== null && m.in < (video.current?.currentTime ?? videoTime) ? m.in : 0, out: video.current?.currentTime ?? videoTime }));
+  function saveClip() {
+    if (!take || marks.in === null || marks.out === null || marks.out - marks.in < 0.2) return;
+    const count = (project.videoClips ?? []).filter((c) => c.takeId === take.id).length + 1;
+    const from = take.start + marks.in;
+    const label = from <= duration ? momentLabel(blocks, project.countsPerPhrase, from).split(" · ")[0] : "after the music";
+    const clip = { id: uid("v_"), takeId: take.id, in: marks.in, out: marks.out, name: `${take.name} clip ${count}${label ? ` (${label})` : ""}`, createdAt: Date.now() };
+    commit((p) => ({ ...p, videoClips: [...(p.videoClips ?? []), clip] }));
+    setMarks({ in: null, out: null });
+    setNotice(`Saved ${clip.name}. Find it under the take, or in Demo.`);
+  }
+
   function addNote(on: Note["on"]) {
     if (!take) return;
     const at = video.current?.currentTime ?? videoTime;
@@ -278,6 +295,12 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
       } else if (e.key.toLowerCase() === "l") {
         e.preventDefault();
         addNote("lyric");
+      } else if (e.key.toLowerCase() === "i") {
+        e.preventDefault();
+        markIn();
+      } else if (e.key.toLowerCase() === "o") {
+        e.preventDefault();
+        markOut();
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         e.preventDefault();
         v.currentTime = clamp(v.currentTime + (e.key === "ArrowLeft" ? -5 : 5), 0, v.duration || take?.duration || 0);
@@ -388,6 +411,12 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                 <button className={`toggle${mirror ? " toggle-on" : ""}`} aria-pressed={mirror} title="Mirror the picture (M)" onClick={() => setMirror(!mirror)}>Mirror <kbd>M</kbd></button>
                 <button className="btn btn-sm" data-tour="record-note" onClick={() => addNote("count")} title="Add a note on the count you're watching (N)">Note on count <kbd>N</kbd></button>
                 <button className="btn btn-sm" onClick={() => addNote("lyric")} title="Add a note on the lyric being sung (L)">Note on lyric <kbd>L</kbd></button>
+                <span className="row-tight clip-marks" data-tour="record-clip">
+                  <button className={`btn btn-sm${marks.in !== null ? " is-set" : ""}`} onClick={markIn} title="Start a clip here (I)">{marks.in !== null ? `In ${formatTime(marks.in)}` : "In"} <kbd>I</kbd></button>
+                  <button className={`btn btn-sm${marks.out !== null ? " is-set" : ""}`} onClick={markOut} title="End the clip here (O)">{marks.out !== null ? `Out ${formatTime(marks.out)}` : "Out"} <kbd>O</kbd></button>
+                  {marks.in !== null && marks.out !== null && <button className="btn btn-sm btn-primary" onClick={saveClip}><Icon name="film" size={14} /> Save clip</button>}
+                  <Info>Mark the best part of this take: I where it starts, O where it ends, then Save clip. Clips go under the take and into Demo, where you put the best parts of your takes together.</Info>
+                </span>
                 {url && (
                   <span className="row-tight">
                     <AskGroovy
@@ -404,7 +433,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                     <Info>{WHAT_IT_SEES}</Info>
                   </span>
                 )}
-                <KeysHint keys={[{ keys: ["Space"], what: "Play or pause" }, { keys: ["←", "→"], what: "Back or forward 5 seconds" }, { keys: ["N"], what: "Note on the count" }, { keys: ["L"], what: "Note on the lyric" }, { keys: ["M"], what: "Mirror" }]} />
+                <KeysHint keys={[{ keys: ["Space"], what: "Play or pause" }, { keys: ["←", "→"], what: "Back or forward 5 seconds" }, { keys: ["N"], what: "Note on the count" }, { keys: ["L"], what: "Note on the lyric" }, { keys: ["I", "O"], what: "Clip in, clip out" }, { keys: ["M"], what: "Mirror" }]} />
               </>
             ) : null}
           </div>
@@ -448,9 +477,12 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
                     <div className="take-details" onClick={(e) => e.stopPropagation()}>
                       <h4 className="take-notes-title">Notes <span className="muted small">{project.notes.filter((n) => n.takeId === t.id && !n.takeOnly && n.takeTime === undefined).length} pinned</span></h4>
                       <TakeNotes project={project} take={t} blocks={blocks} now={videoTime} onNotice={setNotice} onSeek={(at) => { if (video.current) video.current.currentTime = at; setVideoTime(at); }} />
+                      {(project.videoClips ?? []).some((c) => c.takeId === t.id) && <h4 className="take-notes-title">Clips</h4>}
+                      <TakeClips project={project} take={t} onSeek={(at) => { if (video.current) video.current.currentTime = at; setVideoTime(at); }} />
                       <p className="muted small">Lined up wrong? <Info side="left">If the counts on screen are ahead of or behind the dancing, nudge the video a count or a tenth of a second until a count 1 lands on the move.</Info></p>
                       <LineUpControls take={t} blocks={blocks} syncing={syncing === t.id} onLineUp={() => void lineUp(t)} />
                       <div className="row">
+                        <button className="btn btn-sm" title="Put the whole take on the demo, where it was danced to the music" onClick={() => { addToDemo({ takeId: t.id, in: 0, out: t.duration }); setNotice(`Added ${t.name} to the demo.`); }}><Icon name="film" size={14} /> To demo</button>
                         <a className="btn btn-sm" href={url ?? undefined} download={`${project.name} - ${t.name}.${extensionFor(t.mime)}`} aria-disabled={!url}><Icon name="download" size={15} /> Download</a>
                         {!t.driveId && signedIn && uploads[t.id] === undefined && <button className="btn btn-sm btn-ghost" onClick={() => void getMedia(t).then((b) => b && sendToDrive(t, b))}><Icon name="drive" size={14} /> Save to Drive</button>}
                         <button className="btn btn-sm btn-ghost btn-danger" onClick={() => {
@@ -472,7 +504,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
       {driveFiles && <DrivePicker where="Record" folderName={project.drive ? project.drive.folderName : "Your Google Drive (newest first)"} files={driveFiles} onAdd={(files) => void takeDriveVideos(files)} onClose={() => setDriveFiles(null)} />}
       <footer className="cut-footer record-footer">
         <span className="muted small">{mode === "camera" ? "The music plays from the computer and is recorded straight into the video." : take ? `Watching ${take.name}: ${momentLabel(blocks, project.countsPerPhrase, clamp(watchTime, 0, duration))}` : ""}</span>
-        <button className="btn btn-primary" onClick={onNext}>Blocking <Icon name="arrow" /></button>
+        <button className="btn btn-primary" onClick={onNext}>Demo <Icon name="arrow" /></button>
       </footer>
     </main>
   );

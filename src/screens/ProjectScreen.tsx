@@ -25,6 +25,7 @@ import CutStage from "../stages/CutStage";
 import NotesStage from "../stages/NotesStage";
 import BlockingStage from "../stages/BlockingStage";
 import RecordStage from "../stages/RecordStage";
+import DemoStage from "../stages/DemoStage";
 import RehearsalStage from "../stages/RehearsalStage";
 import FinalStage from "../stages/FinalStage";
 
@@ -270,7 +271,8 @@ export default function ProjectScreen({ id, stage }: { id: string; stage?: Stage
       {current === "music" ? <MusicStage onNext={() => setStage("cut")} />
         : current === "cut" ? <CutStage onNext={() => setStage("notes")} onAddMusic={() => setStage("music")} />
         : current === "notes" ? <NotesStage onNext={() => setStage("record")} onEditCut={() => setStage("cut")} />
-        : current === "record" ? <RecordStage onNext={() => setStage("blocking")} onEditCut={() => setStage("cut")} />
+        : current === "record" ? <RecordStage onNext={() => setStage("demo")} onEditCut={() => setStage("cut")} />
+        : current === "demo" ? <DemoStage onNext={() => setStage("blocking")} onRecord={() => setStage("record")} />
         : current === "blocking" ? <BlockingStage onNext={() => setStage("rehearsal")} onEditCut={() => setStage("cut")} />
         : current === "rehearsal" ? <RehearsalStage onNext={() => setStage("final")} />
         : <FinalStage onEditCut={() => setStage("cut")} />}

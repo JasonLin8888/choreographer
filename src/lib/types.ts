@@ -1,13 +1,14 @@
 // The shape of a saved dance project. Everything here is plain JSON, saved in the browser (see storage.ts); the audio
 // files themselves are saved separately, keyed by Source.fileKey.
 
-export type StageId = "music" | "cut" | "notes" | "record" | "blocking" | "rehearsal" | "final";
+export type StageId = "music" | "cut" | "notes" | "record" | "demo" | "blocking" | "rehearsal" | "final";
 
 export const stages: { id: StageId; label: string }[] = [
   { id: "music", label: "Music" },
   { id: "cut", label: "Music cut" },
   { id: "notes", label: "Notes" },
   { id: "record", label: "Record" },
+  { id: "demo", label: "Demo" },
   { id: "blocking", label: "Blocking" },
   { id: "rehearsal", label: "Rehearsal" },
   { id: "final", label: "Final edit" },
@@ -164,6 +165,9 @@ export interface Project {
   formations: Formation[];
   stageSize?: { width: number; depth: number }; // Blocking's stage, in grid squares; 16 wide by 10 deep when missing
   takes: Take[];
+  videoClips?: VideoClip[]; // the best parts of takes, marked in Record
+  demos?: Demo[]; // demos put together from takes and clips (the Demo page)
+  layers?: Layer[]; // choreographies running at the same time on the music (none: one choreography)
   comments: Comment[];
   edit: FinalEdit | null;
   drive: DriveLink | null;
@@ -323,4 +327,81 @@ export interface Effect {
   color: string; // a color, or "dancer" for a color per dancer
   from?: number; // the video's own seconds; missing: from the start
   to?: number; // missing: to the end
+}
+
+// A choreography running at the same time as others on the same music (a hip-hop group in front, floor work, a smooth
+// group behind): its takes, clips, notes and demo tracks are tagged with it. It can belong to a group of dancers.
+export interface Layer {
+  id: string;
+  name: string;
+  color: string;
+  groupId?: string;
+}
+
+// The best part of a take, marked in Record: just where it is (nothing is copied or re-encoded).
+export interface VideoClip {
+  id: string;
+  takeId: string;
+  in: number; // the take's own seconds
+  out: number;
+  name: string;
+  note?: string;
+  layerId?: string;
+  createdAt: number;
+}
+
+// A box in the demo's picture: x, y, width and height as fractions of the frame (0 to 1).
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export type LayoutPreset = "auto" | "pip" | "two-thirds" | "quad-center" | "custom";
+
+// A layout chosen for a stretch of the demo (from, to: demo seconds). Without one, a stretch is laid out automatically.
+// boxes and order are by item id; an item missing from them is placed automatically.
+export interface DemoLayout {
+  id: string;
+  from: number;
+  to: number;
+  preset: LayoutPreset;
+  boxes?: Record<string, Box>;
+  lead?: string; // the piece that gets a preset's big spot (otherwise the top track's)
+  order?: string[]; // which piece is in front, front first (otherwise smaller boxes go in front of bigger ones)
+}
+
+// A piece of video on a demo track. at: where it starts in the demo; synced: it sits where it was danced to the music
+// (so it moves with the music track), and at is worked out from the take's line-up.
+export interface DemoItem {
+  id: string;
+  takeId: string;
+  clipId?: string;
+  in: number; // the take's own seconds
+  out: number;
+  track: number; // 0 is the top track (drawn in front)
+  at: number;
+  synced: boolean;
+  volume: number; // its own sound, 0 to 1
+  muted?: boolean;
+}
+
+export type GapFill = "hold" | "black";
+
+// A demo: video tracks over the music cut, shown as a split screen where clips overlap, exported as one video.
+export interface Demo {
+  id: string;
+  name: string;
+  musicAt: number; // where the music cut starts in the demo (later: someone talks first)
+  items: DemoItem[];
+  trackCount: number;
+  trackLayers?: (string | null)[]; // each track's layer, by track number
+  layouts: DemoLayout[];
+  gapFill?: GapFill; // asked the first time there's a gap
+  gapFills?: Record<string, GapFill>; // one gap's own choice, by its start (ms, as text)
+  sound: "music" | "video" | "mix"; // the clean music cut, the videos' own sound, or both (music quieter underneath)
+  musicVolume: number; // in the mix, 0 to 1
+  aspect: "16:9" | "9:16" | "1:1";
+  createdAt: number;
 }

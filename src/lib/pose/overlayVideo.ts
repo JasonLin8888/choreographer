@@ -9,7 +9,7 @@ export interface OverlayOptions {
   width: number;
   height: number;
   seconds: number; // of the finished video
-  draw: (g: OffscreenCanvasRenderingContext2D, editedTime: number) => void;
+  draw: (g: OffscreenCanvasRenderingContext2D, editedTime: number) => void | Promise<void>;
   onProgress: (fraction: number) => void;
   isCancelled: () => boolean;
 }
@@ -49,7 +49,7 @@ export async function renderOverlay({ width, height, seconds, draw, onProgress, 
       g.globalAlpha = 1;
       g.fillStyle = "#000";
       g.fillRect(0, 0, width, height);
-      draw(g, i / OVERLAY_FPS);
+      await draw(g, i / OVERLAY_FPS);
       const frame = new VideoFrame(canvas, { timestamp: Math.round((i * 1e6) / OVERLAY_FPS), duration: Math.round(1e6 / OVERLAY_FPS) });
       encoder.encode(frame, { keyFrame: i % (OVERLAY_FPS * 2) === 0 });
       frame.close();
