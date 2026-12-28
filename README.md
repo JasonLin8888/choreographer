@@ -46,8 +46,15 @@ Then open the address it prints. Everything is saved in your browser (IndexedDB)
    - Film yourself with the camera after a countdown (none, 3, 5 or 10 s, with beeps), starting at the playhead or from the top. The music is recorded straight from the app into the video, so takes sound clean and line up with the counts exactly; the microphone can be mixed in for counting out loud.
    - While recording, the screen shows the 8-count and count in big type, the lyric being sung and the next one, and the notes pinned to this 8-count and the next.
    - Or upload videos: each one is lined up with the music automatically by matching its sound to the cut (or by hand, a count or a tenth of a second at a time).
-   - Watch takes mirrored, at 0.25× to 2×, with the same notes on screen, and press N or L to add a note on the count or lyric you're watching. Those notes are pinned to the song, so they show up in Notes too (marked with the take's name).
+   - Watch takes mirrored, at 0.25× to 2×, with the same notes on screen, and press N or L to add a note on the count or lyric you're watching. Those notes stay on the take until pinned (the pin on the note), which puts them in the plan: in Notes (marked with the take's name, which opens that moment) and on the prompter while recording. "Ends here" makes a note cover a stretch. Notes on footage after the music ended stay on the take.
+   - "Stop with the music" (off by default): otherwise recording continues past the end of the music until Stop, so improvising after the music is still filmed.
+   - Takes from Drive: pick videos already in Google Drive; they're added and lined up like uploads.
+   - Clips: I and O mark the best part of a take, Save clip keeps it (just the in and out points). Clips and whole takes go to the demo.
    - Rename, download (MP4 where the browser can record it), or delete takes.
+
+7b. **Demo:** a small video editor for putting the best parts of takes together. The music cut sits on its own track (with its waveform and 8-counts; drag it to start later), video tracks below. Pieces land where they were danced to the music and snap back there when dragged (Alt places freely); edges trim. Where pieces overlap, the screen is split: an automatic grid, or a preset (big + small, two-thirds, center + corners), or boxes dragged and resized by hand, with a chosen front piece; changes animate. Gaps hold the last picture or go black (asked the first time). Sound: the music cut, the videos' own sound, or a mix, with each piece's volume. View and Export: as laid out, one layer, or one track (a single angle). Export makes an MP4 on the computer (WebCodecs + ffmpeg.wasm) to download or save to Drive's "Demo" folder; the preview and the export draw with the same code (`src/lib/demo.ts`), so they match. A dance can have several named demos.
+
+**Layers** (Record, Notes, Demo): for several choreographies at once on the same music (a group in front, floor work behind). Pick a layer and new takes, clips and notes go in it; lists show that layer plus what's for everyone, and All shows everything. A take's layer can be changed (its clips and notes move with it), a note's layer from its card, and a layer can be tied to a group of dancers. In Demo, tracks take the layer of the first piece put on them (or are set by hand), are named and colored after it, and View/Export can show one layer's own split screen. With no layers, nothing about the app changes but a small "Add a layer" button.
 
 8. **Rehearsal** (core):
    - Upload rehearsal videos (button or drag and drop). Each is lined up with the music cut by its sound, like Record's uploads, so the video always shows which 8-count and count you're on.
@@ -118,6 +125,9 @@ Share links use the address the page was opened from, so links copied from the h
 | `src/lib/store.ts` | The open project, undo/redo, autosave |
 | `src/lib/storage.ts` | Saving projects and audio in the browser |
 | `src/lib/lyrics.ts` | LRCLIB search, LRC parsing |
+| `src/lib/demo.ts` | The demo: where pieces sit, stretches, split-screen layouts (auto grid, presets, custom), transitions, gaps, and drawing a frame (shared by preview and export) |
+| `src/lib/demoExport.ts` | Exporting a demo: drawing every frame, mixing the sound, making the MP4 |
+| `src/lib/layers.ts` | Layers (parallel choreographies) and the layer being worked on |
 | `src/lib/script.ts` | The notes stage's column of 8-counts, lyrics in the cut, and where each note shows up |
 | `src/lib/parts.ts` | Parts (who a note is for), lanes, ripples (who starts when) and ordering dancers by where they stand |
 | `src/lib/blocking.ts` | The stage, dancer labels, formations in time, and where every dancer is at any moment |
@@ -141,5 +151,5 @@ Share links use the address the page was opened from, so links copied from the h
 | `src/lib/driveSync.ts` | Linking a dance to a folder, adding its videos, saving songs, uploads and exports to Drive |
 | `src/lib/media.ts` | A song's or video's file: the browser's copy, or downloaded from Drive and cached |
 | `src/lib/author.ts` | The name shown on notes (kept in this browser) |
-| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/`, notes in `NotesStage.tsx` and `notes/`, blocking in `BlockingStage.tsx` and `blocking/`, recording in `RecordStage.tsx` and `record/`, rehearsal in `RehearsalStage.tsx` and `rehearsal/`, final edit in `FinalStage.tsx` and `final/`; `video/` is shared by Record and Rehearsal (lining videos up) |
+| `src/stages/` | One component per stage; the music cut is in `CutStage.tsx` and `cut/`, notes in `NotesStage.tsx` and `notes/`, blocking in `BlockingStage.tsx` and `blocking/`, recording in `RecordStage.tsx` and `record/`, the demo in `DemoStage.tsx` and `demo/`, rehearsal in `RehearsalStage.tsx` and `rehearsal/`, final edit in `FinalStage.tsx` and `final/`; `video/` is shared by Record and Rehearsal (lining videos up) |
 | `src/dev.ts` | Dev only: `__choreo.addTestSong(bpm, seconds, name, accents)` in the console makes a click-track song (accents: an irregular pattern, for testing lining videos up); `__choreo.makeTestVideo(seconds, from)` makes a video with the cut's sound from `from` seconds in, for testing uploads; `__choreo.fakeDrive()` signs in to a fake Drive (link the folder `fake-rehearsal-folder-1`) and `__choreo.addDriveVideo(seconds, from, name)` puts a test video in it |

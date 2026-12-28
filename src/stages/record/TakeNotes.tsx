@@ -46,7 +46,7 @@ export function TakeNotes({ project, take, blocks, now, onSeek, onNotice }: { pr
   };
 
   return (
-    <ul className="take-notes">
+    <ul className="take-notes" data-tour="take-notes">
       {notes.map(({ note, at }) => {
         const pinned = !note.takeOnly && note.takeTime === undefined;
         return (

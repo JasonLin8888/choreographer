@@ -683,7 +683,7 @@ export default function NotesStage({ onNext, onEditCut }: { onNext: () => void; 
           <button className="btn btn-sm" onClick={addLyricNote} title={`${powers.suggest ? "Suggest" : "Add"} a note on the lyric being sung (L)`}><Icon name="note" size={15} /> {powers.suggest ? "Suggest on lyric" : "Note on lyric"} <kbd>L</kbd></button>
         </>}
         {(project.layers?.length ?? 0) > 0 && <LayerBar compact />}
-        {takeNoteCount > 0 && <span className="row-tight"><button className={`toggle${withTakeNotes ? " toggle-on" : ""}`} aria-pressed={withTakeNotes} onClick={() => setWithTakeNotes(!withTakeNotes)}>Take notes <span className="muted small">{takeNoteCount}</span></button><Info>Notes you wrote while watching takes that aren't pinned to the plan yet. Turn this on to see them here; pin one (the pin on its card) to keep it in the plan and on the prompter while recording.</Info></span>}
+        {takeNoteCount > 0 && <span className="row-tight" data-tour="notes-take-notes"><button className={`toggle${withTakeNotes ? " toggle-on" : ""}`} aria-pressed={withTakeNotes} onClick={() => setWithTakeNotes(!withTakeNotes)}>Take notes <span className="muted small">{takeNoteCount}</span></button><Info>Notes you wrote while watching takes that aren't pinned to the plan yet. Turn this on to see them here; pin one (the pin on its card) to keep it in the plan and on the prompter while recording.</Info></span>}
         {myDancer && (
           <button className={`toggle${aboutMe ? " toggle-on" : ""}`} aria-pressed={aboutMe} onClick={() => setAboutMe(!aboutMe)} title="Show only the notes that tag you, your group, or everyone">About me</button>
         )}

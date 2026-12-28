@@ -451,7 +451,7 @@ export default function RecordStage({ onNext, onEditCut }: { onNext: () => void;
           <div className="takes-actions">
             <button className={`btn btn-sm${mode === "camera" ? " btn-primary" : ""}`} data-tour={mode === "watch" ? "record-new" : undefined} disabled={busy} onClick={() => { setMode("camera"); setDraft(null); }}><span className="record-icon small" /> New recording</button>
             <span className="row-tight" data-tour="record-upload"><button className="btn btn-sm" disabled={busy} onClick={() => fileInput.current?.click()}><Icon name="cloud" size={15} /> Upload video</button><Info side="left">Filmed on your phone? Upload it and Groovy lines it up with the music by matching the sound, so the counts and notes show at the right moment.</Info></span>
-            {signedIn && <button className="btn btn-sm" disabled={busy || checking} onClick={() => void pickFromDrive()}><Icon name="drive" size={15} /> {checking ? "Checking…" : "From Drive"}</button>}
+            {signedIn && <button className="btn btn-sm" data-tour="record-drive" disabled={busy || checking} onClick={() => void pickFromDrive()}><Icon name="drive" size={15} /> {checking ? "Checking…" : "From Drive"}</button>}
             <input ref={fileInput} type="file" accept="video/*" multiple hidden onChange={(e) => { void upload(e.target.files); e.target.value = ""; }} />
           </div>
           <div className="takes-layer"><LayerBar compact /></div>

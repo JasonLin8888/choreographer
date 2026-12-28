@@ -9,6 +9,8 @@ const openLyrics = () => {
 export const steps: TourStep[] = [
   { target: '[data-tour="notes-columns"]', title: "Two kinds of notes", body: "Your music runs down the middle, one 8-count per row. Notes on a count go on the left; notes on a lyric go on the right." },
   { target: '[data-tour="notes-add"]', title: "Add notes as it plays", body: "Press N for a note on the count you hear, or L for the lyric being sung. You can also double-click any count or lyric. Keys lists every shortcut." },
+  { target: '[data-tour="notes-take-notes"]', title: "Notes from takes", body: "Notes written while watching a take stay on it until you pin them. Turn this on to see them here too; the pin on a card puts it in the plan, and \"from Take N\" opens that moment in Record." },
+  { target: '[data-tour="layers"]', title: "Layers", body: "With several choreographies on the same music, pick a layer to see just its notes (plus the ones for everyone). New notes go in the layer you've picked." },
   { target: '[data-tour="notes-parts"]', title: "Different moves at once", body: "A note on a count can be for everyone, a group or certain dancers: pick who under the note. Notes in an 8-count line up by who does them." },
   { target: '[data-tour="notes-ripple"]', title: "Make a ripple", body: "Pass one move down a line of dancers: pick the order (left to right, center out…), the gap, and the move. Groovy works out who goes on which count.", side: "left" },
   { target: '[data-tour="notes-pencil"]', title: "Fix or split a line", body: "Hover a lyric and click the pencil (or press E while it's sung). Change the words, move the line, or split it so the rest starts on the next 8-count." },
